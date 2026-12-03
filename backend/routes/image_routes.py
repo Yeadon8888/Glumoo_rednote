@@ -114,8 +114,8 @@ def create_image_blueprint():
                     if len(user_images) != 6:
                         return api_error_response(
                             validation_error(
-                                "Glumoo 参考库尚未准备好 6 张可用图片",
-                                "请先补充系统参考库，或手动上传恰好 6 张参考图。"
+                                "本次创作的六张参考图未能完整恢复",
+                                "请在创作中心从参考库选图或上传补齐，合计 6 张后再生成。"
                             ),
                             context={"endpoint": "/api/generate", "record_id": record_id},
                         )
@@ -123,8 +123,8 @@ def create_image_blueprint():
                 elif len(user_images) != 6:
                     return api_error_response(
                         validation_error(
-                            "手动参考图需要恰好 6 张",
-                            f"当前收到 {len(user_images)} 张；可删除后由系统自动选图。"
+                            "画面参考图合计需要 6 张",
+                            f"当前收到 {len(user_images)} 张。请在创作中心调整库内选图或上传图，合计 6 张后再生成。"
                         ),
                         context={"endpoint": "/api/generate", "record_id": record_id},
                     )

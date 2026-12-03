@@ -82,7 +82,8 @@
         </label>
       </div>
       <ResearchPanel ref="researchPanel" :topic="modelValue" :style-id="chosenStyle" :disabled="loading"
-        :upload-count="uploadedImages.length" />
+        :upload-count="uploadedImages.length" @upload="referenceInput?.click()" />
+      <p v-if="referenceUploadMessage" class="reference-feedback" role="status">{{ referenceUploadMessage }}</p>
     </div>
     <!-- 已上传图片预览 -->
     <div v-if="uploadedImages.length > 0" class="uploaded-images-preview">
@@ -92,7 +93,7 @@
         class="uploaded-image-item"
       >
         <img :src="img.preview" :alt="`图片 ${idx + 1}`" />
-        <button class="remove-image-btn" @click="removeImage(idx)">
+        <button class="remove-image-btn" :disabled="loading || researchPanel?.working" :aria-label="`移除第 ${idx + 1} 张上传图`" @click="removeImage(idx)">
           <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
             <line x1="18" y1="6" x2="6" y2="18"></line>
             <line x1="6" y1="6" x2="18" y2="18"></line>
@@ -124,13 +125,14 @@
     <!-- 工具栏 -->
     <div class="composer-toolbar">
       <div class="toolbar-left">
-        <label class="tool-btn" :class="{ 'active': uploadedImages.length > 0 }" title="上传参考图">
+        <label v-show="!chosenStyle.startsWith('glumoo')" class="tool-btn" :class="{ 'active': uploadedImages.length > 0 }" title="上传参考图">
           <input
+            ref="referenceInput"
             type="file"
             accept="image/*"
             multiple
             @change="handleImageUpload"
-            :disabled="loading"
+            :disabled="loading || researchPanel?.working"
             style="display: none;"
           />
           <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
@@ -218,6 +220,8 @@ const textareaRef = ref<HTMLTextAreaElement | null>(null)
 
 // 已上传的图片
 const uploadedImages = ref<UploadedImage[]>([])
+const referenceInput = ref<HTMLInputElement | null>(null)
+const referenceUploadMessage = ref('')
 const selectedProductImages = ref<Array<UploadedImage & { filename: string }>>([])
 const selectedProductNames = ref(new Set<string>())
 const brandAssets = ref<BrandAsset[]>([])
@@ -241,9 +245,9 @@ const preparationHint = computed(() => {
   if (assetBusy.value) return '正在处理品牌素材，请稍候。'
   if (notePanel.value?.busy) return '正在读取调研笔记，请稍候。'
   if (researchPanel.value?.working) return '请先完成当前的参考图选择。'
-  if (chosenStyle.value.startsWith('glumoo') && uploadedImages.value.length !== 6 &&
-      (uploadedImages.value.length > 0 || researchPanel.value?.picks.length !== 6))
-    return '请先匹配、从库中选择，或上传六张参考图。'
+  const count = researchPanel.value?.total ?? uploadedImages.value.length
+  if (chosenStyle.value.startsWith('glumoo') && count !== 6)
+    return count < 6 ? `还差 ${6 - count} 张画面参考图，可从参考库选择或上传。` : `请移除 ${count - 6} 张参考图。`
   return ''
 })
 const platforms = [{value:'xiaohongshu', label:'小红书 · 中文'}, {value:'instagram', label:'Instagram · 英文'}] as const
@@ -277,16 +281,19 @@ function handleImageUpload(event: Event) {
   const target = event.target as HTMLInputElement
   if (!target.files) return
 
-  const files = Array.from(target.files)
-  files.forEach((file) => {
-    // 限制最多 8 张图片
-    if (uploadedImages.value.length >= 8) {
-      return
+  const glumoo = chosenStyle.value.startsWith('glumoo')
+  const limit = glumoo ? 6 - (researchPanel.value?.picks.length ?? 0) : 8
+  let skipped = 0
+  for (const file of Array.from(target.files)) {
+    const duplicate = uploadedImages.value.some(({file: f}) =>
+      f.name === file.name && f.size === file.size && f.lastModified === file.lastModified)
+    if (duplicate || uploadedImages.value.length >= limit) {
+      skipped++
+      continue
     }
-    // 创建预览 URL
-    const preview = URL.createObjectURL(file)
-    uploadedImages.value.push({ file, preview })
-  })
+    uploadedImages.value.push({file, preview: URL.createObjectURL(file)})
+  }
+  referenceUploadMessage.value = skipped ? `有 ${skipped} 张重复或超出数量的图片未加入。` : ''
 
   // 通知父组件
   emitImagesChange()
@@ -299,6 +306,7 @@ function handleImageUpload(event: Event) {
  * 移除图片
  */
 function removeImage(index: number) {
+  referenceUploadMessage.value = ''
   const img = uploadedImages.value[index]
   // 释放预览 URL
   URL.revokeObjectURL(img.preview)
@@ -432,6 +440,7 @@ function handlePlatformChange() {
  * 清理所有预览 URL
  */
 function clearPreviews() {
+  referenceUploadMessage.value = ''
   uploadedImages.value.forEach(img => URL.revokeObjectURL(img.preview))
   selectedProductImages.value.forEach(img => URL.revokeObjectURL(img.preview))
   uploadedImages.value = []
@@ -860,4 +869,5 @@ defineExpose({
     transform: rotate(360deg);
   }
 }
+.reference-feedback {font-size:13px;text-align:left;color:#536478}
 </style>

@@ -5,19 +5,24 @@
         <img :src="ex.image" loading="lazy" alt=""><span>{{ex.caption}} · Pinterest ↗</span>
       </a>
     </div>
-    <h3 v-if="!uploadCount">画面参考图</h3>
+    <h3>画面参考图 <small v-if="glumoo">{{ total }} / 6</small></h3>
     <div class="actions">
-      <button type="button" class="reference-action" :disabled="disabled || busy || !topic.trim()" v-if="glumoo && !uploadCount" @click="preview">按风格匹配六张</button>
-      <button type="button" class="reference-action" :disabled="disabled || busy" v-if="!uploadCount" @click="browse">从参考库自选六张</button>
+      <button v-if="glumoo" type="button" class="reference-action" :disabled="disabled || working || !topic.trim() || total >= 6" @click="preview">按风格匹配</button>
+      <button v-if="glumoo || !uploadCount" type="button" class="reference-action" :disabled="disabled || working" @click="browse">从参考库选图</button>
+      <button v-if="glumoo" type="button" class="reference-action" :disabled="disabled || working || total >= 6" @click="$emit('upload')">上传参考图</button>
     </div>
-    <p v-if="uploadCount">本次将使用 {{ uploadCount }} 张上传的参考图。</p>
     <p v-if="status" role="status">{{ status }}</p>
-    <div v-if="browsing"><p>已选 {{draft.length}} / 6</p>
-      <button type="button" class="reference-action" :disabled="draft.length!==6" @click="confirmPicks">使用这六张</button>
-      <button type="button" class="reference-action" @click="browsing=false">取消</button>
-      <div class="library"><button type="button" v-for="p in library" :key="p.id" :aria-pressed="draft.some(x=>x.id===p.id)" @click="toggle(p)"><img loading="lazy" :src="p.url+'?preview=1'" alt="选择参考图"></button></div>
+    <p v-if="glumoo && !browsing" class="reference-count">参考库 {{ picks.length }} 张 · 已上传 {{ uploadCount }} 张<span v-if="total < 6"> · 还差 {{ 6 - total }} 张</span></p>
+    <div v-if="browsing">
+      <p>库内已选 {{ draft.length }} 张<span v-if="uploadCount">，另有 {{ uploadCount }} 张上传图</span></p>
+      <div class="actions">
+        <button type="button" class="reference-action" :disabled="disabled || (!glumoo && draft.length !== 6)" @click="confirmPicks">确认选择</button>
+        <button type="button" class="reference-action" @click="browsing=false">取消</button>
+      </div>
+      <p v-if="!library.length">参考库暂无可选图片，可以取消后上传自己的参考图。</p>
+      <div class="library"><button type="button" v-for="p in library" :key="p.id" :aria-pressed="draft.some(x=>x.id===p.id)" :disabled="disabled || (draft.length >= capacity && !draft.some(x=>x.id===p.id))" @click="toggle(p)"><img loading="lazy" :src="p.url+'?preview=1'" alt="选择参考图"></button></div>
     </div>
-    <div v-if="!uploadCount" class="picks"><figure v-for="p in picks" :key="p.id"><img :src="p.url+'?preview=1'" loading="lazy" alt=""><figcaption>{{p.basis ? p.basis + ' · ' : ''}}{{p.reason}}</figcaption></figure></div>
+    <div v-if="glumoo || !uploadCount" class="picks"><figure v-for="p in picks" :key="p.id"><img :src="p.url+'?preview=1'" loading="lazy" alt=""><figcaption>{{p.basis ? p.basis + ' · ' : ''}}{{p.reason}}</figcaption></figure></div>
   </section>
 </template>
 <script setup lang="ts">
@@ -25,39 +30,71 @@ import {ref,computed,watch} from 'vue'
 import examplesData from '../../styleExamples.json'
 import {listReferences,matchReferences,studioError,type Pick} from '../../api/studio'
 const props=defineProps<{topic:string;styleId:string;disabled:boolean;uploadCount:number}>()
+defineEmits<{(e:'upload'):void}>()
 const glumoo=computed(()=>props.styleId.startsWith('glumoo'))
 const examples=computed(()=>examplesData[props.styleId as keyof typeof examplesData]||[])
 const picks=ref<Pick[]>([]),status=ref(''),busy=ref(false)
 const browsing=ref(false),library=ref<Pick[]>([]),draft=ref<Pick[]>([])
+const total = computed(() => props.uploadCount + picks.value.length)
+const capacity = computed(() => Math.max(0, 6 - props.uploadCount))
 const working = computed(() => busy.value || browsing.value)
-async function browse(){
-  busy.value=true
+let revision = 0
+async function browse() {
+  const current = revision
+  busy.value = true
   try {
-    if(!library.value.length) library.value=await listReferences()
-    draft.value=[...picks.value]; browsing.value=true
-  } catch(e) {status.value=studioError(e)} finally {busy.value=false}
+    if (!library.value.length) library.value = await listReferences()
+    if (current !== revision) return
+    draft.value = [...picks.value]
+    browsing.value = true
+    status.value = ''
+  } catch(e) { status.value = studioError(e) } finally { busy.value = false }
 }
-function toggle(p:Pick){if(draft.value.some(x=>x.id===p.id))draft.value=draft.value.filter(x=>x.id!==p.id);else if(draft.value.length<6)draft.value.push({...p,reason:'手动选入本次参考',basis:'自选'})}
-let manual=false
-function confirmPicks(){manual=true;picks.value=[...draft.value];browsing.value=false;status.value='已采用自选的六张参考图'}
-let revision=0
-watch(()=>[props.topic.trim(),props.styleId],()=>{
+function toggle(p: Pick) {
+  if (draft.value.some(x => x.id === p.id)) draft.value = draft.value.filter(x => x.id !== p.id)
+  else if (draft.value.length < capacity.value) draft.value.push({...p,reason:'手动选入本次参考',basis:'自选'})
+}
+function confirmPicks() {
+  picks.value = [...draft.value]
+  browsing.value = false
+  status.value = ''
+}
+watch(() => [props.topic.trim(), props.styleId], () => {
   revision++
-  if(!manual) picks.value=[]
-  status.value=''
+  picks.value = picks.value.filter(p => p.basis === '自选')
+  browsing.value = false
+  status.value = ''
 })
-watch(()=>props.uploadCount,n=>{if(n) browsing.value=false})
-async function find(){const id=revision;status.value='正在查看参考库图片并比较风格…';const result=await matchReferences(props.topic.trim(),props.styleId)
-  if(id!==revision)throw Error('主题已变化，请重新匹配')
-  manual=false;picks.value=result;status.value=result.length===6?'已为六页选好参考图':'库中有 '+result.length+' 张匹配，可从参考库自选六张或上传当次参考图'}
-async function preview(){busy.value=true;try{await find()}catch(e){status.value=studioError(e)}finally{busy.value=false}}
-async function selectedFiles(){
-  if(busy.value)throw Error('调研仍在进行，请稍后再生成')
-  if(picks.value.length!==6)throw Error("请先选好六张参考图")
+watch(() => props.uploadCount, () => { status.value = ''; browsing.value = false })
+async function preview() {
+  const current = revision
+  busy.value = true
+  status.value = '正在比较主题和风格…'
+  try {
+    const result = await matchReferences(props.topic.trim(), props.styleId)
+    if (current !== revision) return
+    const ids = new Set(picks.value.map(p => p.id))
+    const added: Pick[] = []
+    for (const p of result) {
+      if (ids.size >= capacity.value) break
+      if (!ids.has(p.id)) {
+        added.push(p)
+        ids.add(p.id)
+      }
+    }
+    picks.value = [...picks.value, ...added]
+    status.value = total.value === 6 ? '参考图已选齐。' :
+      (added.length ? '已保留匹配的参考图。' : '本次没有更多符合风格的参考图。') + '可从参考库自选或上传补齐。'
+  } catch(e) {
+    if (current === revision) status.value = studioError(e) + '。也可以从参考库选图或上传。'
+  } finally { busy.value = false }
+}
+async function selectedFiles() {
+  if (working.value || total.value !== 6) throw Error('请先确认六张参考图')
   return Promise.all(picks.value.map(async p=>{const r=await fetch(p.url);if(!r.ok)throw Error('参考图读取失败，请重试')
     const blob=await r.blob();return new File([blob],p.id,{type:blob.type})}))
 }
-defineExpose({picks,selectedFiles,working})
+defineExpose({picks,selectedFiles,working,total})
 </script>
 <style scoped>.research{margin-top:12px}.actions,.examples,.picks{display:flex;gap:9px;flex-wrap:wrap}.examples a,.picks figure{margin:0;max-width:155px;font-size:12px}.examples img,.picks img{width:140px;height:95px;object-fit:contain;display:block}.research ol{max-height:200px;overflow:auto;padding-left:22px}.research p{font-size:13px}.library{display:grid;grid-template-columns:repeat(auto-fill,minmax(70px,1fr));max-height:280px;overflow:auto;gap:5px}.library img{width:100%;height:85px;object-fit:cover}.library button{padding:2px;border:2px solid transparent}.library button[aria-pressed=true]{border-color:#2259de}
 .research {text-align:left;margin-top:20px}
@@ -66,4 +103,6 @@ defineExpose({picks,selectedFiles,working})
 .reference-action:hover:enabled {background:#eaf0fe;border-color:#849fd5}
 .reference-action:disabled {color:#636d7d;background:#f6f7f9;cursor:default}
 .reference-action:focus-visible {outline:3px solid #4d77ce;outline-offset:2px}
+.research h3 small, .reference-count {font-size:13px;color:#536478;font-weight:500}
+.library button:disabled {opacity:.6}
 </style>

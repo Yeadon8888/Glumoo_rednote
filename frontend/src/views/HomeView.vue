@@ -126,14 +126,6 @@ function handlePlatformChange(platform: string) {
 async function handleGenerate() {
   if (!topic.value.trim() || loading.value || composerRef.value?.preparationHint) return
 
-  if (store.contentStyle.startsWith('glumoo') && uploadedImageFiles.value.length > 0 && uploadedImageFiles.value.length !== 6) {
-    error.value = inputError(
-      '参考图数量不符合 SOP',
-      '手动参考图需要恰好 6 张；当前为 ' + uploadedImageFiles.value.length + ' 张。',
-      '删除全部手动图可由系统从参考库自动选择。'
-    )
-    return
-  }
   if (store.contentStyle.startsWith('glumoo') && selectedProductFiles.value.length === 0) {
     error.value = inputError(
       '缺少产品资产',
@@ -147,8 +139,10 @@ async function handleGenerate() {
 
   try {
     const panel=composerRef.value?.researchPanel
-    const useLibrary=!!panel?.picks.length && !uploadedImageFiles.value.length
-    const imageFiles = useLibrary && panel ? await panel.selectedFiles() : uploadedImageFiles.value
+    const uploads = [...uploadedImageFiles.value]
+    const useLibrary = !!panel?.picks.length && (store.contentStyle.startsWith('glumoo') || !uploads.length)
+    const libraryFiles = useLibrary && panel ? await panel.selectedFiles() : []
+    const imageFiles = [...libraryFiles, ...uploads]
 
     const result = await generateOutline(
       topic.value.trim(),
@@ -173,7 +167,7 @@ async function handleGenerate() {
           {
             raw: result.outline || '',
             pages: result.pages, context: {
-              ...result.context, reference_source: useLibrary ? 'reviewed_library' : 'manual',
+              ...result.context, reference_source: useLibrary ? (uploads.length ? 'mixed' : 'reviewed_library') : 'manual',
               reference_choices: useLibrary ? panel?.picks : undefined
             }
           }
