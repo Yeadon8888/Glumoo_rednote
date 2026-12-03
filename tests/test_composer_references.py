@@ -114,3 +114,13 @@ def test_repeated_upload_uses_one_slot(monkeypatch, tmp_path):
     images, picks = resolve_references("窗边", "glumoo", [b"photo"] * 6)
     assert images[0] == b"photo"
     assert len(set(images)) == 6 and len(picks) == 5
+
+
+def test_bundled_reference_is_served_with_its_actual_image_type(client, monkeypatch, tmp_path):
+    from backend.services.visual_research import style_examples
+    monkeypatch.setenv("HISTORY_DIR", str(tmp_path))
+    key = next(iter(style_examples()))
+    monkeypatch.setattr("mimetypes.guess_type", lambda *_args, **_kw: (None, None))
+    response = client.get("/api/studio/references/" + key)
+    assert response.mimetype == "image/webp"
+    assert response.data.startswith(b"RIFF") and response.data[8:12] == b"WEBP"

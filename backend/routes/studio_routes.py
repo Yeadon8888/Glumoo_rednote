@@ -171,9 +171,9 @@ def reference_image(key):
             ImageOps.contain(im.convert("RGB"), (240,240)).save(out, "JPEG", quality=80)
         out.seek(0)
         return send_file(out, mimetype="image/jpeg", max_age=3600)
-    from backend.utils.image_compressor import compress_image
+    from backend.utils.image_compressor import compress_image, image_mime
     data = compress_image(path.read_bytes(), max_size_kb=450)
-    return send_file(io.BytesIO(data), mimetype="image/jpeg" if data.startswith(b"\xff\xd8") else None,
+    return send_file(io.BytesIO(data), mimetype=image_mime(data),
                      download_name=path.name)
 
 
