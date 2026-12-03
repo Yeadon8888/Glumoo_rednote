@@ -1,109 +1,174 @@
-"""Select references by visible features on numbered contact sheets."""
-import base64
+"""Resolve one ordered set of six visual references for a Glumoo creation."""
 import hashlib
-import io
 import json
-import os
+import logging
+from itertools import chain
 import re
 from functools import lru_cache
 from pathlib import Path
-from PIL import Image, ImageDraw, ImageOps
-import requests
+
 from backend.services.glumoo_reference_library import GlumooReferenceLibrary
 from backend.style_profiles import get_glumoo_style_instruction
+from backend.utils.image_compressor import compress_image
+
+ROOT = Path(__file__).resolve().parents[2]
+logger = logging.getLogger(__name__)
+
+
+@lru_cache(maxsize=1)
+def style_examples():
+    frontend = ROOT / "frontend"
+    asset_root = frontend / "public"
+    if not asset_root.is_dir():
+        asset_root = frontend / "dist"
+    examples = json.loads((frontend / "src" / "styleExamples.json").read_text())
+    entries = {}
+    for style, rows in examples.items():
+        for row in rows:
+            key = hashlib.sha256(row["url"].encode()).hexdigest()
+            path = asset_root / row["image"].lstrip("/")
+            entries[key] = (path, {"reason": row["caption"], "styles": [int(style.split("_")[1])],
+                                   "group": key, "example": True})
+    return entries
 
 
 def library_files():
+    files = {key: path for key, (path, _) in style_examples().items() if path.is_file()}
     library = GlumooReferenceLibrary()
-    return {hashlib.sha256(str(p.relative_to(library.history_root)).encode()).hexdigest(): p
-            for p in library.library_candidates()}
+    try:
+        candidates = library.library_candidates()
+    except OSError:
+        logger.warning("参考库暂时无法读取，使用随版本发布的风格示例", exc_info=True)
+        return files
+    for path in candidates:
+        key = hashlib.sha256(str(path.relative_to(library.history_root)).encode()).hexdigest()
+        files[key] = path
+    return files
+
+
+def _read_reference(path):
+    from PIL import Image
+    with Image.open(path) as image:
+        image.verify()
+    return compress_image(path.read_bytes(), max_size_kb=450)
 
 
 def reference_bytes(ids):
-    from backend.utils.image_compressor import compress_image
     files = library_files()
-    if len(ids) != 6 or any(not isinstance(i,str) or i not in files for i in ids) or len(set(ids)) != 6:
+    if (not isinstance(ids, list) or not 1 <= len(ids) <= 6
+            or any(not isinstance(key, str) or key not in files for key in ids)
+            or len(set(ids)) != len(ids)):
         return []
-    return [compress_image(files[i].read_bytes(), max_size_kb=450) for i in ids]
+    try:
+        return [_read_reference(files[key]) for key in ids]
+    except (OSError, ValueError):
+        return []
 
 
 @lru_cache(maxsize=1)
 def feature_index():
-    path = Path(__file__).resolve().parents[1] / "prompts" / "glumoo_reference_features.json"
+    path = ROOT / "backend" / "prompts" / "glumoo_reference_features.json"
     return json.loads(path.read_text())
 
 
-def indexed_picks(files, topic, style):
+def _terms(text):
+    words = re.findall(r"[\u4e00-\u9fff]+|[a-z0-9]+", text.casefold().replace("犬", "狗"))
+    terms = {w[i:i+2] for w in words for i in range(len(w)-1)}
+    terms.update(c for c in "猫狗爪窗碗布木光叶篮" if any(c in w for w in words))
+    return terms
+
+
+# Photographic features shared by style briefs and visually reviewed captions.
+VISUAL_CUES = (
+    ("俯拍", "俯看", "俯视", "从上方"), ("仰拍", "底视", "仰视", "低机位"),
+    ("近距", "微距", "近拍", "特写"), ("轮廓", "剪影", "逆光"),
+    ("错层", "层次", "前后景", "纵深", "通道"), ("木格", "书墙", "书架", "木架"),
+    ("光差", "斜影", "阴影", "光影"), ("植物", "蕨叶", "叶脉", "草木"),
+    ("编纹", "编织", "藤编", "篮"), ("动作", "奔跑", "跳起", "追逐"),
+)
+
+
+@lru_cache(maxsize=1)
+def _metadata():
+    return {**feature_index(), **{k: entry for k, (_, entry) in style_examples().items()}}
+
+
+def _basis(entry, number):
+    if number is None:
+        return "风格示例" if entry.get("example") else "审核库参考"
+    if number not in entry["styles"]:
+        return "跨风格摄影参考"
+    return "风格自带示例" if entry.get("example") else "同风格参考"
+
+
+def ranked_references(files, topic, style, excluded=()):
     number = int(style.split("_")[1]) if style != "glumoo" else None
-    query = re.sub(r"\s+", "", topic.casefold().replace("犬", "狗"))
-    terms = {query[i:i+2] for i in range(len(query)-1)}
-    terms.update(word for word in ("猫", "狗", "罐", "碗", "光", "窗") if word in query)
-    candidates = []
-    for key, _ in files:
-        entry = feature_index().get(key)
-        if not entry or number is not None and number not in entry["styles"]:
+    brief = ""
+    if number:
+        instruction = get_glumoo_style_instruction(style)
+        brief = next((line for line in instruction.splitlines() if "**视觉语言**" in line), instruction.splitlines()[0])
+    topic_terms, style_terms = _terms(topic), _terms(brief)
+    cues = [group for group in VISUAL_CUES if any(word in brief for word in group)]
+    ranked = []
+    metadata = _metadata()
+    for key in files:
+        entry = metadata.get(key)
+        if key in excluded or not entry:
             continue
         description = entry["reason"].replace("犬", "狗")
-        score = sum(len(term) for term in terms if term in description)
-        tie = hashlib.sha256((query + style + key).encode()).digest()
-        candidates.append((score, tie, key, entry))
-    groups = set()
-    result = []
-    for _, _, key, entry in sorted(candidates, reverse=True):
-        if entry["group"] in groups:
+        exact = number in entry["styles"] if number else not entry.get("example")
+        score = sum(len(t) for t in topic_terms if t in description)
+        score += sum(len(t) for t in style_terms if t in description)
+        score += 4 * sum(any(w in description for w in group) for group in cues)
+        tie = hashlib.sha256((topic + style + key).encode()).digest()
+        # Prefer the reviewed photo library over examples of a different style.
+        tier = 0 if exact else 2 if entry.get("example") else 1
+        basis = _basis(entry, number)
+        ranked.append((tier, -score, tie, key, entry, basis))
+    used_groups = {metadata[k]["group"] for k in excluded if k in metadata}
+    for _, _, _, key, entry, basis in sorted(ranked):
+        if entry["group"] not in used_groups:
+            used_groups.add(entry["group"])
+            yield {"id": key, "url": "/api/studio/references/" + key, "reason": entry["reason"], "basis": basis}
+
+
+def resolve_references(topic, style, uploads=(), selected_ids=(), limit=6):
+    """Keep uploads and explicit picks first, then fill available slots with readable unique images."""
+    if (not isinstance(selected_ids, (list, tuple)) or any(not isinstance(k, str) for k in selected_ids)
+            or type(limit) is not int or not 0 <= limit <= 6
+            or len(set(selected_ids)) != len(selected_ids) or len(uploads) + len(selected_ids) > limit):
+        raise ValueError("最多可选择 6 张不同的画面参考图。")
+    images = list(dict.fromkeys(uploads))
+    choices = []
+    if len(images) == limit:
+        return images, choices
+
+    files = library_files()
+    number = int(style.split("_")[1]) if style != "glumoo" else None
+    confirmed = []
+    for key in selected_ids:
+        entry = _metadata().get(key)
+        confirmed.append({"id": key, "url": "/api/studio/references/" + key,
+                          "reason": entry["reason"] if entry else "本次已确认",
+                          "basis": _basis(entry, number) if entry else "已选参考"})
+
+    seen = {hashlib.sha256(data).digest() for data in images}
+    ranked = ranked_references(files, topic, style, selected_ids)
+    for choice in chain(confirmed, ranked):
+        path = files.get(choice["id"])
+        if path is None:
             continue
-        groups.add(entry["group"])
-        result.append({"id": key, "url": "/api/studio/references/"+key,
-                       "reason": entry["reason"], "basis": "审核库逐图特征"})
-        if len(result) == 6:
-            break
-    return result
-
-
-def pick_references(topic, style):
-    files = list(library_files().items())
-    picks = indexed_picks(files, topic, style)
-    token = os.getenv("TOKENSFACTORY_API_KEY")
-    if len(picks) == 6 or not files or not token:
-        return picks
-    try:
-        live = vision_picks(files, topic, style, token)
-    except (requests.RequestException, ValueError, TypeError, KeyError, IndexError):
-        return picks
-    return list({p["id"]:p for p in live + picks}.values())[:6]
-
-
-def vision_picks(files, topic, style, token):
-    brief = get_glumoo_style_instruction(style)
-    content = [{"type": "text", "text": (
-        "为品牌摄影选择六张主参考。看每幅照片的编号，按主题和风格选镜头、构图、光线或动作有根据且互补的照片。"
-        "返回 JSON 数组，每项含 index（图片编号）和 reason（中文描述一个可见、可借鉴的特征）。"
-        "找不到足够合适的图就少选。主题与风格如下：" + json.dumps([topic, brief], ensure_ascii=False))}]
-    for offset in range(0, len(files), 24):
-        board = Image.new("RGB", (6*180,4*216), "white")
-        draw = ImageDraw.Draw(board)
-        for i, (_, path) in enumerate(files[offset:offset+24]):
-            with Image.open(path) as src:
-                tile = ImageOps.contain(src.convert("RGB"), (176,189))
-            x, y = i%6*180, i//6*216
-            board.paste(tile,(x,y))
-            draw.text((x+4,y+190), str(offset+i+1),fill="black",stroke_width=0)
-        out = io.BytesIO()
-        board.save(out, "JPEG", quality=85)
-        content.append({"type":"image_url","image_url":{"url":"data:image/jpeg;base64,"+
-                        base64.b64encode(out.getvalue()).decode()}})
-    res = requests.post("https://tokensfactory.cc/v1/chat/completions",
-                        headers={"Authorization":"Bearer "+token, "User-Agent":"curl/8.7.1"},
-                        json={"model":"gemini-3.8-flash","temperature":0.2,"max_tokens":4096,
-                              "messages":[{"role":"user","content":content}]},timeout=(6,85))
-    res.raise_for_status()
-    raw = res.json()["choices"][0]["message"]["content"]
-    rows = json.loads(raw[raw.index("["):raw.rindex("]")+1])
-    picks = {}
-    for row in rows:
-        index = row.get("index")
-        reason = row.get("reason")
-        if type(index) == int and 1<=index<=len(files) and isinstance(reason,str) and reason.strip():
-            key = files[index-1][0]
-            picks[key] = {"id":key, "url":"/api/studio/references/"+key,"reason":reason[:240],"basis":"Gemini 当次看图"}
-    return list(picks.values())[:6]
+        try:
+            data = _read_reference(path)
+        except (OSError, ValueError):
+            logger.warning("跳过无法读取的参考图 %s", choice["id"])
+            continue
+        digest = hashlib.sha256(data).digest()
+        if digest in seen:
+            continue
+        seen.add(digest)
+        images.append(data)
+        choices.append(choice)
+        if len(images) == limit:
+            return images, choices
+    raise OSError("参考库和内置风格示例暂时无法提供六张可用图，请重试。")

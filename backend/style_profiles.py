@@ -53,7 +53,7 @@ def get_glumoo_style_instruction(style_id: str) -> str:
         return "Glumoo 自由创意：不预设场景类型，只从本次六张参考图动态归纳临时视觉规则。"
     name, boundary = GLUMOO_STYLES[style_id]
     details = _registered_style_details().get(style_id, "")
-    return f"Glumoo 风格 {style_id.split('_')[-1]}·{name}：{boundary}\n{details}"
+    return f"Glumoo 风格 {style_id.split('_')[-1]}·{name}：{boundary}\n{details}\n整套以本风格的视觉语言定调。跨风格参考只借用与本风格相容的构图、光线、材质或动作。"
 
 GLUMOO_OUTLINE_INSTRUCTION = """
 使用 Glumoo 当前版 SOP。输出恰好 7 页：前 6 页全部标记为[内容]，最后 1 页标记为[封面]。封面在执行阶段才从通过验收的正文图派生，不得先生成封面来约束正文。

@@ -142,16 +142,20 @@ def sample(sha):
 @studio.post("/references")
 def references():
     from backend.style_profiles import is_glumoo_style
-    from backend.services.visual_research import pick_references
+    from backend.services.visual_research import resolve_references
     data = request.get_json()
     topic = (data.get("topic") or "").strip()
     style = data.get("style")
     if not topic or len(topic)>1000 or not is_glumoo_style(style):
         return jsonify(error="请先选择 Glumoo 风格并输入主题"), 400
     try:
-        return jsonify(items=pick_references(topic, style))
-    except (ValueError, KeyError, IndexError, requests.RequestException, OSError):
-        return jsonify(error="参考库视觉匹配未完成，可重试或上传本次参考图"), 502
+        ids = data.get("selected_ids", [])
+        _, choices = resolve_references(topic, style, selected_ids=ids, limit=data.get("limit", 6))
+        return jsonify(items=choices)
+    except ValueError as exc:
+        return jsonify(error=str(exc)), 400
+    except OSError:
+        return jsonify(error="参考图暂时无法读取，请稍后重试"), 503
 
 
 @studio.get("/references/<key>")

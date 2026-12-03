@@ -95,19 +95,21 @@ def create_image_blueprint():
 
             from backend.style_profiles import is_glumoo_style
             if is_glumoo_style(style_id):
-                if not user_images:
-                    ids = pages[0].get("reference_choices")
+                ids = next((page["reference_choices"] for page in pages if page.get("reference_choices")), None)
+                if ids:
+                    user_images = list(dict.fromkeys(user_images))
+                if len(user_images) < 6:
                     context = {}
-                    if record_id and Path(record_id).name == record_id:
+                    if not ids and record_id and Path(record_id).name == record_id:
                         from backend.services.history import get_history_service
                         record = get_history_service().get_record(record_id, sync_images=False) or {}
                         context = (record.get("outline") or {}).get("context") or {}
                     if not ids and context.get("reference_choices"):
                         ids = [item["id"] for item in context["reference_choices"]]
-                    if ids:
+                    if isinstance(ids, list) and len(user_images) + len(ids) == 6:
                         from backend.services.visual_research import reference_bytes
-                        user_images = reference_bytes(ids)
-                    elif not context.get("sop_version"):
+                        user_images.extend(reference_bytes(ids))
+                    elif not user_images and not ids and not context.get("sop_version"):
                         # Retain deterministic recovery for records created before reference IDs existed.
                         from backend.services.glumoo_reference_library import select_glumoo_references
                         user_images = select_glumoo_references(user_topic, style_id)

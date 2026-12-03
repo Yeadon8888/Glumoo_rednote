@@ -5,7 +5,7 @@ import base64
 import requests
 from functools import wraps
 from typing import List, Optional, Union
-from .image_compressor import compress_image
+from .image_compressor import compress_image, image_mime
 
 
 class ProviderAPIError(Exception):
@@ -99,7 +99,7 @@ class TextChatClient:
                 compressed_img = compress_image(img, max_size_kb=200)
                 # 图片数据，转为 base64 data URL
                 base64_data = self._encode_image_to_base64(compressed_img)
-                image_url = f"data:image/png;base64,{base64_data}"
+                image_url = f"data:{image_mime(compressed_img)};base64,{base64_data}"
             else:
                 # 已经是 URL
                 image_url = img

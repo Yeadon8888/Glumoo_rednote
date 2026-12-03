@@ -2,6 +2,7 @@
 import time
 import random
 from functools import wraps
+from .image_compressor import image_mime
 from google import genai
 from google.genai import types
 
@@ -132,7 +133,7 @@ class GenAIClient:
                 if isinstance(img_data, bytes):
                     parts.append(types.Part(
                         inline_data=types.Blob(
-                            mime_type="image/png",
+                            mime_type=image_mime(img_data),
                             data=img_data
                         )
                     ))

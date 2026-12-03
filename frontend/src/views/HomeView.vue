@@ -140,9 +140,10 @@ async function handleGenerate() {
   try {
     const panel=composerRef.value?.researchPanel
     const uploads = [...uploadedImageFiles.value]
-    const useLibrary = !!panel?.picks.length && (store.contentStyle.startsWith('glumoo') || !uploads.length)
-    const libraryFiles = useLibrary && panel ? await panel.selectedFiles() : []
-    const imageFiles = [...libraryFiles, ...uploads]
+    const glumoo = store.contentStyle.startsWith('glumoo')
+    const picks = panel?.picks ?? []
+    const libraryFiles = !glumoo && picks.length && !uploads.length && panel ? await panel.selectedFiles() : []
+    const imageFiles = [...uploads, ...libraryFiles]
 
     const result = await generateOutline(
       topic.value.trim(),
@@ -151,7 +152,8 @@ async function handleGenerate() {
       store.contentStyle,
       selectedProductFiles.value,
       composerRef.value?.notePanel?.study?.id,
-      composerRef.value?.notePanel?.notes
+      composerRef.value?.notePanel?.notes,
+      glumoo ? picks.map(p => p.id) : []
     )
 
     if (result.success && result.pages) {
@@ -167,8 +169,10 @@ async function handleGenerate() {
           {
             raw: result.outline || '',
             pages: result.pages, context: {
-              ...result.context, reference_source: useLibrary ? (uploads.length ? 'mixed' : 'reviewed_library') : 'manual',
-              reference_choices: useLibrary ? panel?.picks : undefined
+              ...result.context,
+              reference_source: glumoo && uploads.length < 6
+                ? (uploads.length ? 'mixed' : 'reviewed_library') : (libraryFiles.length ? 'reviewed_library' : 'manual'),
+              ...(!glumoo && libraryFiles.length ? {reference_choices: picks} : {})
             }
           }
         )

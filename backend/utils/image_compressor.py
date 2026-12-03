@@ -4,6 +4,15 @@ from PIL import Image
 from typing import Optional
 
 
+def image_mime(data: bytes) -> str:
+    if data.startswith(b"\x89PNG\r\n\x1a\n"):
+        return "image/png"
+    if data.startswith(b"\xff\xd8\xff"):
+        return "image/jpeg"
+    if data.startswith(b"RIFF") and data[8:12] == b"WEBP":
+        return "image/webp"
+    return "application/octet-stream"
+
 def compress_image(
     image_data: bytes,
     max_size_kb: int = 200,  # 默认200KB

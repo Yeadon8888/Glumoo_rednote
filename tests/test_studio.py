@@ -100,14 +100,15 @@ def test_model_order_is_used_and_native_output_survives(tmp_path, history):
 
 
 def test_indexed_selection_matches_style_without_requiring_visual_api():
-    from backend.services.visual_research import feature_index, indexed_picks
+    from backend.services.visual_research import feature_index, ranked_references
     features = feature_index()
-    files = [(k, None) for k in features]
-    selected = indexed_picks(files, "窗边给小狗梳毛", "glumoo_2")
+    selected = list(ranked_references(features, "窗边给小狗梳毛", "glumoo_2"))[:6]
     assert len(selected) == len({features[x["id"]]["group"] for x in selected}) == 6
     assert all(2 in features[x["id"]]["styles"] for x in selected)
     assert any("梳毛" in x["reason"] for x in selected)
-    assert indexed_picks(files, "盆栽", "glumoo_17") == []
+    for style, matches in [("glumoo_14", 4), ("glumoo_17", 0)]:
+        picks = list(ranked_references(features, "盆栽", style))[:6]
+        assert [p["basis"] for p in picks] == ["同风格参考"] * matches + ["跨风格摄影参考"] * (6 - matches)
 
 
 def test_scored_edits_survive_and_export_with_images(client, history, tmp_path):

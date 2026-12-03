@@ -72,31 +72,19 @@ def create_outline_blueprint():
                 return api_error_response(validation_error("参考笔记无效", str(exc)))
 
             from backend.style_profiles import is_glumoo_style
-            auto_choices = []
+            library_choices = []
             if is_glumoo_style(style_id):
                 if not product_images:
                     return api_error_response(validation_error("缺少产品素材", "请返回首页选择本次实际使用的产品。"))
-                if not images:
-                    from backend.services.visual_research import pick_references, reference_bytes
-                    auto_choices = pick_references(topic, style_id)
-                    images = reference_bytes([item["id"] for item in auto_choices])
-                    if len(images) != 6:
-                        return api_error_response(
-                            validation_error(
-                                f"本次风格匹配到 {len(auto_choices)} 张参考图",
-                                "请在创作中心从参考库选图或上传补齐，合计 6 张后再生成。"
-                            ),
-                            context={"endpoint": "/api/outline"},
-                        )
-                    logger.info("Glumoo 已按主题与风格自动选择 6 张参考图")
-                elif len(images) != 6:
-                    return api_error_response(
-                        validation_error(
-                            "画面参考图合计需要 6 张",
-                            f"当前收到 {len(images)} 张。请在创作中心调整库内选图或上传图，合计 6 张后再生成。"
-                        ),
-                        context={"endpoint": "/api/outline"},
-                    )
+                from backend.services.visual_research import resolve_references
+                try:
+                    ids = (json.loads(fields.get("reference_ids", "[]"))
+                           if request.mimetype == "multipart/form-data" else fields.get("reference_ids", []))
+                    images, library_choices = resolve_references(topic, style_id, images, ids)
+                except ValueError as exc:
+                    return api_error_response(validation_error(str(exc)))
+                except OSError:
+                    return api_error_response("画面参考图暂时无法读取，请稍后再试。", status=503)
 
             # 调用大纲生成服务
             logger.info(f"🔄 开始生成大纲，主题: {topic[:50]}...")
@@ -114,7 +102,8 @@ def create_outline_blueprint():
             result = outline_service.generate_outline(
                 topic, images if images else None, platform, style_id,
                 product_images=product_images, product_names=product_names, **({"research_notes": notes} if notes else {}),
-                **({"comparisons": prior} if prior else {})
+                **({"comparisons": prior} if prior else {}),
+                **({"reference_choices": library_choices} if library_choices else {})
             )
 
             # 记录结果
@@ -126,10 +115,10 @@ def create_outline_blueprint():
                     if conflict:
                         return api_error_response(validation_error("生成的大纲包含未选中的产品", conflict))
                 logger.info(f"✅ 大纲生成成功，耗时 {elapsed:.2f}s，共 {len(result.get('pages', []))} 页")
-                if auto_choices and result.get("pages"):
-                    result["pages"][0]["reference_choices"] = [item["id"] for item in auto_choices]
+                if library_choices and result.get("pages"):
+                    result["pages"][0]["reference_choices"] = [item["id"] for item in library_choices]
                 result["context"] = {
-                    "reference_choices": auto_choices,
+                    "reference_choices": library_choices,
                     "platform": platform, "style": style_id, "products": product_names,
                     "reference_hashes": [sha256(i).hexdigest() for i in images or []],
                     "note_references": linked_notes, "research": study, "comparable_history": prior, "sop_version": "2026-11-21",

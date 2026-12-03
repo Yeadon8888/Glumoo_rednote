@@ -246,8 +246,7 @@ const preparationHint = computed(() => {
   if (notePanel.value?.busy) return '正在读取调研笔记，请稍候。'
   if (researchPanel.value?.working) return '请先完成当前的参考图选择。'
   const count = researchPanel.value?.total ?? uploadedImages.value.length
-  if (chosenStyle.value.startsWith('glumoo') && count !== 6)
-    return count < 6 ? `还差 ${6 - count} 张画面参考图，可从参考库选择或上传。` : `请移除 ${count - 6} 张参考图。`
+  if (chosenStyle.value.startsWith('glumoo') && count > 6) return `请移除 ${count - 6} 张参考图。`
   return ''
 })
 const platforms = [{value:'xiaohongshu', label:'小红书 · 中文'}, {value:'instagram', label:'Instagram · 英文'}] as const

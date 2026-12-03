@@ -8,7 +8,7 @@ import requests
 from typing import Dict, Any, Optional, List, Union
 from PIL import Image, UnidentifiedImageError
 from .base import ImageGeneratorBase
-from ..utils.image_compressor import compress_image
+from ..utils.image_compressor import compress_image, image_mime
 
 logger = logging.getLogger(__name__)
 
@@ -139,7 +139,7 @@ class ImageApiGenerator(ImageGeneratorBase):
             compressed_img = compress_image(img_data, max_size_kb=200)
             logger.debug(f"  参考图 {idx}: {len(img_data)} -> {len(compressed_img)} bytes")
             base64_image = base64.b64encode(compressed_img).decode('utf-8')
-            image_uris.append(f"data:image/png;base64,{base64_image}")
+            image_uris.append(f"data:{image_mime(compressed_img)};base64,{base64_image}")
         return image_uris
 
     def _generate_via_images_api(
@@ -186,7 +186,7 @@ class ImageApiGenerator(ImageGeneratorBase):
                     (
                         f"reference-{index + 1}.{self._image_extension(compressed)}",
                         compressed,
-                        self._image_mime(compressed),
+                        image_mime(compressed),
                     ),
                 ))
             logger.info(f"Images Edits API: {api_url}, references={len(files)}")
@@ -263,23 +263,13 @@ class ImageApiGenerator(ImageGeneratorBase):
             images.append(reference_image)
         return images
 
-    @staticmethod
-    def _image_mime(data: bytes) -> str:
-        if data.startswith(b"\x89PNG\r\n\x1a\n"):
-            return "image/png"
-        if data.startswith(b"\xff\xd8\xff"):
-            return "image/jpeg"
-        if data.startswith(b"RIFF") and data[8:12] == b"WEBP":
-            return "image/webp"
-        return "application/octet-stream"
-
     @classmethod
     def _image_extension(cls, data: bytes) -> str:
         return {
             "image/png": "png",
             "image/jpeg": "jpg",
             "image/webp": "webp",
-        }.get(cls._image_mime(data), "bin")
+        }.get(image_mime(data), "bin")
 
     def _post_with_retry(
         self,
@@ -572,7 +562,7 @@ class ImageApiGenerator(ImageGeneratorBase):
                 base64_image = base64.b64encode(compressed_img).decode('utf-8')
                 content_parts.append({
                     "type": "image_url",
-                    "image_url": {"url": f"data:image/png;base64,{base64_image}"}
+                    "image_url": {"url": f"data:{image_mime(compressed_img)};base64,{base64_image}"}
                 })
 
             user_content = content_parts

@@ -160,6 +160,7 @@ class OutlineService:
         product_names: Optional[List[str]] = None,
         research_notes=None,
         comparisons=None,
+        reference_choices=None,
     ) -> Dict[str, Any]:
         try:
             logger.info(f"开始生成大纲: topic={topic[:50]}..., images={len(images) if images else 0}, platform={platform}")
@@ -186,6 +187,12 @@ class OutlineService:
                     "把消费者文字留给后期，不能要求模型画标题、图标或说明卡。\n"
                     f"本次主题：{topic}\n{user_images_context}"
                 )
+                if reference_choices:
+                    start = len(images) - len(reference_choices) + 1
+                    prompt += "\n参考图使用依据（按输入顺序）：\n" + "\n".join(
+                        f"图{index} · {item['basis']} · {item['reason']}"
+                        for index, item in enumerate(reference_choices, start=start)
+                    )
                 prompt += "\n\n" + product_scope_instruction(product_names or [])
                 prompt += f"\n前 {len(images or [])} 张图片只作摄影参考；其后 {len(product_images or [])} 张为唯一允许的正式产品母图，依顺序对应上述产品清单。不得复制摄影参考图里的产品。"
             else:

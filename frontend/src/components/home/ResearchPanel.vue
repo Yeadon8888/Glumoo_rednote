@@ -12,7 +12,7 @@
       <button v-if="glumoo" type="button" class="reference-action" :disabled="disabled || working || total >= 6" @click="$emit('upload')">上传参考图</button>
     </div>
     <p v-if="status" role="status">{{ status }}</p>
-    <p v-if="glumoo && !browsing" class="reference-count">参考库 {{ picks.length }} 张 · 已上传 {{ uploadCount }} 张<span v-if="total < 6"> · 还差 {{ 6 - total }} 张</span></p>
+    <p v-if="glumoo && !browsing" class="reference-count"><template v-if="!total">可直接生成大纲，系统会按主题和风格选 6 张参考图。</template><template v-else>已选 {{ total }} 张<span v-if="total < 6">，生成时自动补 {{ 6 - total }} 张</span>。</template></p>
     <div v-if="browsing">
       <p>库内已选 {{ draft.length }} 张<span v-if="uploadCount">，另有 {{ uploadCount }} 张上传图</span></p>
       <div class="actions">
@@ -71,22 +71,15 @@ async function preview() {
   busy.value = true
   status.value = '正在比较主题和风格…'
   try {
-    const result = await matchReferences(props.topic.trim(), props.styleId)
+    const result = await matchReferences(props.topic.trim(), props.styleId, picks.value.map(p => p.id), capacity.value)
     if (current !== revision) return
-    const ids = new Set(picks.value.map(p => p.id))
-    const added: Pick[] = []
-    for (const p of result) {
-      if (ids.size >= capacity.value) break
-      if (!ids.has(p.id)) {
-        added.push(p)
-        ids.add(p.id)
-      }
-    }
-    picks.value = [...picks.value, ...added]
-    status.value = total.value === 6 ? '参考图已选齐。' :
-      (added.length ? '已保留匹配的参考图。' : '本次没有更多符合风格的参考图。') + '可从参考库自选或上传补齐。'
+    const existing = new Map(picks.value.map(p => [p.id, p]))
+    picks.value = result.slice(0, capacity.value).map(p => existing.get(p.id) ?? p)
+    status.value = picks.value.some(p => p.basis === '跨风格摄影参考')
+      ? '同风格图不足，已用构图、光线或视角可借鉴的参考图补齐。'
+      : '参考图已选齐。'
   } catch(e) {
-    if (current === revision) status.value = studioError(e) + '。也可以从参考库选图或上传。'
+    if (current === revision) status.value = studioError(e)
   } finally { busy.value = false }
 }
 async function selectedFiles() {

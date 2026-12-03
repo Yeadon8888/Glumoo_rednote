@@ -51,6 +51,7 @@ COPY docker/image_providers.yaml ./
 
 # 从构建阶段复制前端产物
 COPY --from=frontend-builder /app/frontend/dist ./frontend/dist
+COPY frontend/src/styleExamples.json ./frontend/src/styleExamples.json
 
 # 创建数据目录
 RUN mkdir -p output history

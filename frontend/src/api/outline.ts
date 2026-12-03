@@ -12,7 +12,8 @@ export async function generateOutline(
   styleId: ContentStyleId = 'general',
   productImages?: File[],
   researchId?: string,
-  noteReferences: NoteReference[] = []
+  noteReferences: NoteReference[] = [],
+  referenceIds: string[] = []
 ): Promise<OutlineResponse & { has_images?: boolean }> {
   if ((images && images.length > 0) || (productImages && productImages.length > 0)) {
     const formData = new FormData()
@@ -21,6 +22,7 @@ export async function generateOutline(
     if (noteReferences.length) formData.append('note_references', JSON.stringify(noteReferences))
     if (researchId) formData.append('research_id', researchId)
     formData.append('style_id', styleId)
+    if (referenceIds.length) formData.append('reference_ids', JSON.stringify(referenceIds))
     ;(images || []).forEach((file) => {
       formData.append('images', file)
     })

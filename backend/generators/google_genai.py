@@ -5,7 +5,7 @@ from typing import Dict, Any, Optional
 from google import genai
 from google.genai import types
 from .base import ImageGeneratorBase
-from ..utils.image_compressor import compress_image
+from ..utils.image_compressor import compress_image, image_mime
 
 logger = logging.getLogger(__name__)
 
@@ -378,7 +378,7 @@ class GoogleGenAIGenerator(ImageGeneratorBase):
                 # 添加参考图
                 parts.append(types.Part(
                     inline_data=types.Blob(
-                        mime_type="image/png",
+                        mime_type=image_mime(compressed_ref),
                         data=compressed_ref
                     )
                 ))
