@@ -54,6 +54,7 @@ export interface HistoryDetail {
   created_at: string
   updated_at: string
   outline: {
+    context?: Record<string, unknown>
     raw: string
     pages: Page[]
   }

@@ -263,6 +263,7 @@ function handleSearch() {
 async function loadRecord(id: string) {
   const res = await getHistory(id)
   if (res.success && res.record) {
+    store.restorePublication(res.record.outline)
     store.setTopic(res.record.title)
     store.setOutline(res.record.outline.raw, res.record.outline.pages)
     store.setRecordId(res.record.id)

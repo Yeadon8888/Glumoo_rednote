@@ -6,6 +6,8 @@ import re
 from pathlib import Path
 from typing import BinaryIO
 
+from backend.services.instagram import require_english_copy
+
 from PIL import Image, ImageDraw, ImageFilter, ImageFont, ImageOps, ImageStat
 
 BRAND_BLUE = "#074BBC"
@@ -27,34 +29,51 @@ def _font(size: int, bold: bool = False) -> ImageFont.FreeTypeFont | ImageFont.I
     return ImageFont.load_default()
 
 
-def extract_overlay_text(page_content: str, fallback: str = "把日常照护，做得更有依据") -> str:
+def extract_overlay_text(page_content: str, fallback: str = "把日常照护，做得更有依据", platform: str = "xiaohongshu") -> str:
     """Extract the approved per-page sentence without exposing internal planning fields."""
-    match = re.search(r"(?:上图短句|正文短句|页面短句)\s*[：:]\s*([^\n]+)", page_content or "")
+    match = re.search(r"(?:上图短句|正文短句|页面短句)(?:\*\*)?[ \t]*[：:][ \t]*([^\n]+)", page_content or "")
     text = match.group(1) if match else ""
     text = re.sub(r"[#*_<>]+", "", text).strip(" \t\"'“”‘’。")
+    if platform == "instagram":
+        return require_english_copy(text, "上图短句")
     return (text or fallback)[:28]
 
 
-def _fit_delivery(image: Image.Image) -> Image.Image:
+def _fit_delivery(image: Image.Image, platform: str = "xiaohongshu") -> Image.Image:
     return ImageOps.fit(
         image.convert("RGB"),
-        DELIVERY_SIZE,
+        (1080, 1350) if platform == "instagram" else DELIVERY_SIZE,
         method=Image.Resampling.LANCZOS,
         centering=(0.5, 0.5),
     )
 
 
-def render_body_text(image_path: str | Path, page_content: str) -> None:
-    """Add one restrained text layer after generation and normalize to 1080×1440."""
+def instagram_body_lines(page_content: str) -> str:
+    text = extract_overlay_text(page_content, platform="instagram")
+    font = _font(34)
+    lines = [""]
+    for word in text.split():
+        line = (lines[-1] + " " + word).strip()
+        if font.getlength(line) <= DELIVERY_SIZE[0] - 128:
+            lines[-1] = line
+        else:
+            lines.append(word)
+    if len(lines) > 3 or any(font.getlength(line) > DELIVERY_SIZE[0] - 128 for line in lines):
+        raise ValueError("请精简 Instagram 上图短句，让文字能在三行内完整显示。")
+    return "\n".join(lines)
+
+
+def render_body_text(image_path: str | Path, page_content: str, platform: str = "xiaohongshu") -> None:
+    """Add one restrained text layer after generation and fit the platform’s delivery canvas."""
     path = Path(image_path)
     with Image.open(path) as source:
-        canvas = _fit_delivery(source)
+        canvas = _fit_delivery(source, platform)
     draw = ImageDraw.Draw(canvas, "RGBA")
-    text = extract_overlay_text(page_content)
+    text = instagram_body_lines(page_content) if platform == "instagram" else extract_overlay_text(page_content)
     font = _font(34)
-    box = draw.textbbox((0, 0), text, font=font)
+    box = draw.multiline_textbbox((0, 0), text, font=font)
     width, height = box[2] - box[0], box[3] - box[1]
-    x, y = 64, DELIVERY_SIZE[1] - height - 82
+    x, y = 64, canvas.height - height - 82
     draw.rounded_rectangle(
         (x - 18, y - 12, x + width + 18, y + height + 12),
         radius=14,
@@ -64,7 +83,7 @@ def render_body_text(image_path: str | Path, page_content: str) -> None:
     canvas.save(path, format="PNG", optimize=True)
 
 
-def cover_copy(page_content: str, legacy_topic: str, products=()) -> tuple[str, str]:
+def cover_copy(page_content: str, legacy_topic: str, products=(), platform: str = "xiaohongshu") -> tuple[str, str]:
     """Read the editable cover page; old outlines may only have a page sentence."""
     from backend.services.glumoo_product_scope import OFFICIAL_PRODUCTS
 
@@ -77,6 +96,8 @@ def cover_copy(page_content: str, legacy_topic: str, products=()) -> tuple[str, 
 
     title = field("封面主标题|主标题|标题") or field("上图短句") or legacy_topic
     subtitle = field("封面副标题|副标题")
+    if platform == "instagram":
+        return require_english_copy(title, "封面标题"), require_english_copy(subtitle or "Glumoo", "封面副标题")
     if not subtitle:
         labels = [OFFICIAL_PRODUCTS.get(Path(name).name, "") for name in products]
         identities = {re.sub(r"独立条装|圆罐|袋装|盒装", "", label) for label in labels}
@@ -129,7 +150,7 @@ def _headline_layout(text):
 
 def _cover_position(canvas, width, height):
     # Evaluate the whole type block to avoid choosing a bright spot in a busy scene.
-    gray = canvas.convert("L").resize((270, 360), Image.Resampling.BOX)
+    gray = canvas.convert("L").resize((canvas.width // 4, canvas.height // 4), Image.Resampling.BOX)
     edges = gray.filter(ImageFilter.FIND_EDGES)
     best = None
     for y in (76, 120, 164):
@@ -149,7 +170,7 @@ def _cover_position(canvas, width, height):
     return best[1:]
 
 
-def render_cover(source_path: str | Path, output_path: str | Path | BinaryIO, title: str, subtitle: str) -> None:
+def render_cover(source_path: str | Path, output_path: str | Path | BinaryIO, title: str, subtitle: str, platform: str = "xiaohongshu") -> None:
     """Set two levels of brand-blue type directly on the clean photograph."""
     title = " ".join(title.split())
     if not title:
@@ -161,7 +182,7 @@ def render_cover(source_path: str | Path, output_path: str | Path | BinaryIO, ti
     if sub_font.getlength(subtitle) > 816:
         raise ValueError("请在封面大纲中将副标题精简为一行产品名或系列名。")
     with Image.open(source_path) as source:
-        canvas = _fit_delivery(source)
+        canvas = _fit_delivery(source, platform)
     draw = ImageDraw.Draw(canvas)
     runs = []
     top = 0

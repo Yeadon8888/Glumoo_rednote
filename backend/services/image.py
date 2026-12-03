@@ -265,6 +265,9 @@ class ImageService:
             # 根据配置选择模板（短 prompt 或完整 prompt）
             from backend.style_profiles import is_glumoo_style
             if is_glumoo_style(style_id):
+                if platform == "instagram" and page_type != "cover":
+                    from backend.services.glumoo_postprocess import instagram_body_lines
+                    instagram_body_lines(page_content)
                 image_format = (
                     "Create one premium Glumoo editorial composition using photographic fragments. "
                     if style_id == "glumoo_11" else
@@ -281,6 +284,13 @@ class ImageService:
                 )
                 from backend.services.glumoo_product_scope import product_scope_instruction
                 prompt += "\n\n" + product_scope_instruction(product_names or [])
+            elif platform == "instagram":
+                prompt = (
+                    "Create one portrait 4:5 Instagram carousel slide. Set the approved English slide title "
+                    "and audience-facing copy in legible, mobile-friendly type. Use the visual description "
+                    "as art direction. Preserve the product packaging as photographed.\n"
+                    f"Slide role: {page_type}\nApproved slide brief:\n{page_content}"
+                )
             elif self.use_short_prompt and self.prompt_template_short:
                 # 短 prompt 模式：只包含页面类型和内容
                 prompt = self.prompt_template_short.format(
@@ -303,7 +313,7 @@ class ImageService:
                 page_type=page_type,
                 page_index=index,
                 total_count=total_count,
-                topic=user_topic,
+                topic=user_topic, platform=platform,
             )
             if style_instruction:
                 prompt += f"\n\n本次视觉风格要求：\n{style_instruction}"
@@ -373,6 +383,10 @@ class ImageService:
                         model=self.provider_config.get('model'),
                         quality=self.provider_config.get('quality', 'standard'),
                     )
+
+            if platform == "instagram" and self.provider_config.get("type") != "image_api":
+                from backend.generators.image_api import ImageApiGenerator
+                image_data = ImageApiGenerator._normalize_output_aspect_ratio(image_data, "4:5")
 
             # 保存到 task_id 对应目录，避免多个批次同时生成时串目录
             filename = f"{index}.png"
@@ -491,6 +505,8 @@ class ImageService:
         # 创建任务专属目录
         task_dir = self._get_task_dir(task_id)
         os.makedirs(task_dir, exist_ok=True)
+        from backend.services.history import atomic_json
+        atomic_json(Path(task_dir) / "_publication.json", {"platform": platform, "style_id": style_id})
         logger.debug(f"任务目录: {task_dir}")
 
         total = len(pages)
@@ -586,7 +602,7 @@ class ImageService:
                     with open(raw_cover_source_path, "rb") as proof_file:
                         proof_image_data = compress_image(proof_file.read(), max_size_kb=200)
                     self._task_states[task_id]["cover_image"] = proof_image_data
-                render_body_text(body_path, page.get("content", ""))
+                render_body_text(body_path, page.get("content", ""), platform)
                 with open(body_path, "rb") as rendered_body:
                     self._save_image(rendered_body.read(), filename, task_dir)
                 self._remember_generated(generated_images, index, filename, total)
@@ -988,6 +1004,13 @@ class ImageService:
         })
         return events
 
+    def _publication_settings(self, task_id):
+        state = self._task_states.get(task_id)
+        if state is None:
+            path = Path(self._get_task_dir(task_id)) / "_publication.json"
+            state = json.loads(path.read_text()) if path.is_file() else {}
+        return state.get("platform", "xiaohongshu"), state.get("style_id", "general")
+
     def _derive_glumoo_cover(
         self,
         task_id: str,
@@ -1015,9 +1038,10 @@ class ImageService:
 
         filename = f"{index}.png"
         cover = BytesIO()
-        title, subtitle = cover_copy(page.get("content", ""), user_topic, state.get("product_names") or [])
+        platform, _ = self._publication_settings(task_id)
         try:
-            render_cover(proof_path, cover, title, subtitle)
+            title, subtitle = cover_copy(page.get("content", ""), user_topic, state.get("product_names") or [], platform)
+            render_cover(proof_path, cover, title, subtitle, platform)
         except ValueError as error:
             return index, False, None, str(error)
         self._save_image(cover.getvalue(), filename, task_dir)
@@ -1093,14 +1117,11 @@ class ImageService:
 
         total_count = None
         layout_mimic_mode = False
-        platform = "xiaohongshu"
-        style_id = "general"
+        platform, style_id = self._publication_settings(task_id)
         if task_id in self._task_states:
             task_state = self._task_states[task_id]
             total_count = len(task_state.get("pages", []))
             layout_mimic_mode = task_state.get("layout_mimic_mode", False)
-            platform = task_state.get("platform", "xiaohongshu")
-            style_id = task_state.get("style_id", "general")
 
         from backend.style_profiles import is_glumoo_style
         if page.get("type") == "cover" and (is_glumoo_style(style_id) or (Path(task_dir) / "_cover_source.png").is_file()):
@@ -1131,7 +1152,7 @@ class ImageService:
                 image_path = os.path.join(task_dir, filename)
                 if index == 0:
                     shutil.copyfile(image_path, os.path.join(task_dir, "_cover_source.png"))
-                render_body_text(image_path, page.get("content", ""))
+                render_body_text(image_path, page.get("content", ""), platform)
                 with open(image_path, "rb") as rendered_body:
                     self._save_image(rendered_body.read(), filename, task_dir)
             if task_id in self._task_states:
@@ -1178,8 +1199,7 @@ class ImageService:
         product_names = None
         user_topic = ""
         layout_mimic_mode = False
-        platform = "xiaohongshu"
-        style_id = "general"
+        platform, style_id = self._publication_settings(task_id)
         if task_id in self._task_states:
             task_state = self._task_states[task_id]
             reference_image = task_state.get("cover_image")
@@ -1188,8 +1208,6 @@ class ImageService:
             product_names = task_state.get("product_names")
             user_topic = task_state.get("user_topic", "")
             layout_mimic_mode = task_state.get("layout_mimic_mode", False)
-            platform = task_state.get("platform", "xiaohongshu")
-            style_id = task_state.get("style_id", "general")
 
         if reference_image is None:
             cover_path = os.path.join(task_dir, "0.png")
@@ -1257,7 +1275,7 @@ class ImageService:
                     image_path = os.path.join(task_dir, filename)
                     if index == 0:
                         shutil.copyfile(image_path, os.path.join(task_dir, "_cover_source.png"))
-                    render_body_text(image_path, page.get("content", ""))
+                    render_body_text(image_path, page.get("content", ""), platform)
                     with open(image_path, "rb") as rendered_body:
                         self._save_image(rendered_body.read(), filename, task_dir)
                 success_count += 1

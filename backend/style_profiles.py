@@ -67,7 +67,7 @@ GLUMOO_OUTLINE_INSTRUCTION = """
 第 1 页的分镜也是封面底图。把读者关心的一个具体动作拍清楚，把宠物眼睛、手与产品放在中下部，在上方规划一片明亮、平整的自然留白。让画面兑现主标题里的那个时刻。
 
 末页[封面]单独写两行定稿字段：
-封面主标题：从这次读者能看见的动作或需要做的判断中提炼一句话，约 8–14 字，按语义可断成一到两行。
+封面主标题：从这次读者能看见的动作或需要做的判断中提炼一句话，{title_length}，按语义可断成一到两行。
 封面副标题：本次选中的正式产品名或系列名；多款同系列用系列名，身份未确认时只写 Glumoo。
 两行都只填写面向读者的最终文字。主标题让人想看这个生活瞬间，副标题交代画面里的产品。
 
@@ -75,7 +75,7 @@ GLUMOO_OUTLINE_INSTRUCTION = """
 """
 
 GLUMOO_CONTENT_INSTRUCTION = """
-围绕读者能做出的一个具体判断组织正文。用所选产品的可核实事实解释选择或使用边界，结合真实可观察的动作，保持品牌口吻，不承诺疗效。按题意安排段落。发布正文、标签及场景披露合计控制在 900 字符以内，品牌标签为 #NAGLUMOO。
+围绕读者能做出的一个具体判断组织正文。用所选产品的可核实事实解释选择或使用边界，结合真实可观察的动作，保持品牌口吻，不承诺疗效。按题意安排段落。
 """
 
 GLUMOO_VISUAL_BASE = """
@@ -96,15 +96,21 @@ def get_style_instruction(style_id: str) -> str:
         return f"{get_glumoo_style_instruction(style_id)}\n\n{GLUMOO_VISUAL_BASE.strip()}"
     return STYLE_PROFILES.get(style_id, "").strip()
 
-def get_outline_style_instruction(style_id: str, topic: str = "") -> str:
+def get_outline_style_instruction(style_id: str, topic: str = "", platform: str = "xiaohongshu") -> str:
     if not is_glumoo_style(style_id):
         return get_style_instruction(style_id)
-    return f"{GLUMOO_OUTLINE_INSTRUCTION.strip()}\n\n【本次启用】{get_glumoo_style_instruction(style_id)}"
+    title_length = "用 3–6 个简短英文单词" if platform == "instagram" else "约 8–14 字"
+    return f"{GLUMOO_OUTLINE_INSTRUCTION.strip().format(title_length=title_length)}\n\n【本次启用】{get_glumoo_style_instruction(style_id)}"
 
-def get_content_style_instruction(style_id: str) -> str:
+def get_content_style_instruction(style_id: str, platform: str = "xiaohongshu") -> str:
     if not is_glumoo_style(style_id):
         return get_style_instruction(style_id)
-    return f"{GLUMOO_CONTENT_INSTRUCTION.strip()}\n{get_glumoo_style_instruction(style_id)}"
+    brief = GLUMOO_CONTENT_INSTRUCTION.strip()
+    if platform == "xiaohongshu":
+        brief += "发布正文、标签及场景披露合计控制在 900 字符以内，品牌标签为 #NAGLUMOO。"
+    else:
+        brief += "面向 Instagram 读者，用地道英文撰写标题、正文和话题标签。"
+    return f"{brief}\n{get_glumoo_style_instruction(style_id)}"
 
 def get_image_style_instruction(
     style_id: str,
@@ -112,6 +118,7 @@ def get_image_style_instruction(
     page_index: int = 0,
     total_count: Optional[int] = None,
     topic: str = "",
+    platform: str = "xiaohongshu",
 ) -> str:
     if not is_glumoo_style(style_id):
         return get_style_instruction(style_id)
@@ -121,4 +128,7 @@ def get_image_style_instruction(
         page_rule = f"第 {page_index + 1} 张正文；只使用大纲绑定的那一张主参考。第 1 张是最高风险证明图。"
     if page_type != "cover" and page_index == 0:
         page_rule += "这张底图兼作封面：在画面上部为品牌蓝主副标题留出连续的明亮素面，优先左上约六成画宽；用中下部的宠物动作、手、产品讲清这一刻。只拍摄照片，排字由后期完成。"
-    return f"{GLUMOO_VISUAL_BASE.strip()}\n\n【本次美术方向】{get_glumoo_style_instruction(style_id)}\n\n【本页】{page_rule}"
+    visual = GLUMOO_VISUAL_BASE.strip()
+    if platform == "instagram":
+        visual = visual.replace("3:4", "4:5").replace("1080×1440", "1080×1350")
+    return f"{visual}\n\n【本次美术方向】{get_glumoo_style_instruction(style_id)}\n\n【本页】{page_rule}"

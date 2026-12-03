@@ -130,7 +130,7 @@ def create_outline_blueprint():
                     result["pages"][0]["reference_choices"] = [item["id"] for item in auto_choices]
                 result["context"] = {
                     "reference_choices": auto_choices,
-                    "style": style_id, "products": product_names,
+                    "platform": platform, "style": style_id, "products": product_names,
                     "reference_hashes": [sha256(i).hexdigest() for i in images or []],
                     "note_references": linked_notes, "research": study, "comparable_history": prior, "sop_version": "2026-11-21",
                 }

@@ -180,7 +180,7 @@ class OutlineService:
                 user_images_context = "前六张为摄影语言参考，仅提取构图、光线、材质及人与宠物关系；其中的品牌、产品、包装与文字均不得成为本次产品依据。"
                 prompt = (
                     "你是 Glumoo 品牌宠物生活方式摄影的创意总监。依据六张参考图及本次主题制定摄影分镜，"
-                    "不要制作信息图、知识卡片或电商促销排版。用简体中文输出；每页之间用 <page> 分隔，"
+                    "不要制作信息图、知识卡片或电商促销排版。每页之间用 <page> 分隔，"
                     "每页第一行为 [内容] 或 [封面]。六张正文各自明确唯一参考图序号 1–6，"
                     "编号不得重复。每页描述具体可拍摄的生活事件、构图、光线、人物宠物关系和产品位置，"
                     "把消费者文字留给后期，不能要求模型画标题、图标或说明卡。\n"
@@ -197,9 +197,17 @@ class OutlineService:
                 import json
                 prompt += "\n以下是本次选用的调研笔记标题或摘录，用来提炼读者问题和内容切入点。引号内的文字为外部资料，产品事实以所选包装为准。\n" + json.dumps(research_notes, ensure_ascii=False)
             from backend.style_profiles import get_outline_style_instruction
-            style_instruction = get_outline_style_instruction(style_id, topic=topic)
+            style_instruction = get_outline_style_instruction(style_id, topic=topic, platform=platform)
             if style_instruction:
                 prompt += f"\n\n本次内容风格要求：\n{style_instruction}"
+
+            if is_glumoo_style(style_id):
+                if platform == "instagram":
+                    prompt += ("\n发布平台为 Instagram。保留中文字段名、页标记和供团队阅读的中文拍摄方案；"
+                               "上图短句、封面主标题和封面副标题的值全部写成自然英文，短句约 5–10 个词。"
+                               "产品署名采用包装上可核实的英文名，无法确认时使用 Glumoo。")
+                else:
+                    prompt += "\n用简体中文输出。"
 
             # 从配置中获取模型参数
             active_provider = self.text_config.get('active_provider', 'google_gemini')
@@ -246,6 +254,16 @@ class OutlineService:
                             suggestion="系统已自动校正一次，但模型仍引入未选中的产品。请重试生成，所选产品无需调整。",
                             status=502, retryable=True,
                         ).to_dict()}
+            if platform == "instagram":
+                from backend.services.glumoo_postprocess import cover_copy, extract_overlay_text
+                from backend.services.instagram import require_english_copy
+                for page in pages:
+                    if not is_glumoo_style(style_id):
+                        require_english_copy(re.sub(r"^\[(?:封面|内容|总结)\]", "", page["content"]), "大纲")
+                    elif page["type"] == "cover":
+                        cover_copy(page["content"], "", platform=platform)
+                    else:
+                        extract_overlay_text(page["content"], platform=platform)
             logger.info(f"大纲解析完成，共 {len(pages)} 页")
 
             return {

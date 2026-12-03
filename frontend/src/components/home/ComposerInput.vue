@@ -10,6 +10,13 @@
         <button type="button" class="asset-button" :disabled="loading || assetBusy" @click="assetInput?.click()">
           {{ uploading ? '正在收藏…' : '上传并收藏' }}
         </button>
+        <fieldset class="platform-switch" :disabled="loading">
+          <legend>发布平台</legend>
+          <label v-for="option in platforms" :key="option.value">
+            <input type="radio" name="publication-platform" v-model="selectedPlatform" :value="option.value" @change="handlePlatformChange">
+            <span>{{ option.label }}</span>
+          </label>
+        </fieldset>
         <input ref="assetInput" type="file" accept="image/png,image/jpeg,image/webp" multiple hidden @change="handleBrandAssetUpload" />
       </div>
       <p v-if="assetMessage" class="asset-status" role="status">{{ assetMessage }}</p>
@@ -134,17 +141,7 @@
           <span v-if="uploadedImages.length > 0" class="badge-count">{{ uploadedImages.length }}</span>
         </label>
 
-        <!-- 平台选择下拉框 -->
-        <select
-          class="platform-select"
-          v-model="selectedPlatform"
-          @change="handlePlatformChange"
-          :disabled="loading"
-          title="选择内容平台风格"
-        >
-          <option value="xiaohongshu">小红书</option>
-          <option value="instagram">Instagram</option>
-        </select>
+
       </div>
       <div class="toolbar-right">
         <button
@@ -249,6 +246,7 @@ const preparationHint = computed(() => {
     return '请先匹配、从库中选择，或上传六张参考图。'
   return ''
 })
+const platforms = [{value:'xiaohongshu', label:'小红书 · 中文'}, {value:'instagram', label:'Instagram · 英文'}] as const
 const selectedPlatform = ref(store.platform || 'xiaohongshu')
 
 /**
@@ -769,35 +767,14 @@ defineExpose({
   gap: 8px;
 }
 
-/* 平台选择下拉框 */
-.platform-select {
-  height: 40px;
-  padding: 0 16px;
-  border: 1px solid #e0e0e0;
-  border-radius: 10px;
-  background: white;
-  color: #333;
-  font-size: 14px;
-  font-family: inherit;
-  cursor: pointer;
-  transition: all 0.2s;
-  outline: none;
-}
-
-.platform-select:hover {
-  border-color: var(--primary, #ff2442);
-}
-
-.platform-select:focus {
-  border-color: var(--primary, #ff2442);
-  box-shadow: 0 0 0 3px rgba(255, 36, 66, 0.1);
-}
-
-.platform-select:disabled {
-  opacity: 0.5;
-  cursor: not-allowed;
-  background: #f5f5f5;
-}
+.platform-switch {position:relative;display:flex;gap:3px;min-width:0;margin:0 0 0 auto;padding:3px;border:1px solid #d1d9e6;border-radius:12px;background:#f5f7fb}
+.platform-switch legend {position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+.platform-switch label {position:relative;flex:1;cursor:pointer}
+.platform-switch input {position:absolute;opacity:0}
+.platform-switch span {display:flex;align-items:center;justify-content:center;min-height:42px;padding:0 13px;border-radius:9px;color:#48586e;font-size:14px;font-weight:600;white-space:nowrap}
+.platform-switch input:checked + span {color:#074bbc;background:white;box-shadow:0 1px 4px #24396838}
+.platform-switch input:focus-visible + span {outline:2px solid #074bbc}
+@media(max-width:600px) {.platform-switch {width:100%;margin:4px 0 0}}
 
 .tool-btn {
   display: flex;

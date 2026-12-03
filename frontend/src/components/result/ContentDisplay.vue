@@ -115,7 +115,7 @@
             @click="copyTag(tag, index)"
             :class="{ copied: copiedTagIndex === index }"
           >
-            #{{ tag }}
+            {{ formatTag(tag) }}
           </span>
         </div>
       </div>
@@ -141,6 +141,7 @@ import { generateContent } from '../../api'
 import { formatErrorMessage } from '../../utils/errors'
 
 const store = useGeneratorStore()
+const formatTag = (tag: string) => '#' + tag.trim().replace(/^#+/, '')
 
 const loading = ref(false)
 const copiedTitles = ref(false)
@@ -250,7 +251,7 @@ async function copyCopywriting() {
 
 // 复制所有标签
 async function copyTags() {
-  const text = content.value.tags.map(t => `#${t}`).join(' ')
+  const text = content.value.tags.map(formatTag).join(' ')
   if (await copyToClipboard(text)) {
     copiedTags.value = true
     setCopyTimeout(() => copiedTags.value = false, 2000)
@@ -259,7 +260,7 @@ async function copyTags() {
 
 // 复制单个标签
 async function copyTag(tag: string, index: number) {
-  if (await copyToClipboard(`#${tag}`)) {
+  if (await copyToClipboard(formatTag(tag))) {
     copiedTagIndex.value = index
     setCopyTimeout(() => copiedTagIndex.value = null, 2000)
   }

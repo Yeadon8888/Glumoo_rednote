@@ -14,7 +14,7 @@
  * 4. result: 查看生成结果
  */
 import { defineStore } from 'pinia'
-import type { ContentStyleId } from '../contentStyles'
+import { contentStyles, type ContentStyleId } from '../contentStyles'
 import type { Page } from '../api'
 
 /**
@@ -206,6 +206,13 @@ export const useGeneratorStore = defineStore('generator', {
      */
     setPlatform(platform: 'xiaohongshu' | 'instagram') {
       this.platform = platform
+      saveState(this)
+    },
+
+    restorePublication(outline: {raw: string; context?: Record<string, unknown>}) {
+      const platform = outline.context?.platform
+      this.platform = platform === 'instagram' || (!platform && /^\s*<cover>/i.test(outline.raw)) ? 'instagram' : 'xiaohongshu'
+      this.contentStyle = contentStyles.find(s => s.id === outline.context?.style)?.id || 'general'
       saveState(this)
     },
 

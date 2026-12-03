@@ -22,6 +22,7 @@ export function useGenerationRestore() {
       return filename ? count + 1 : count
     }, 0)
 
+    store.restorePublication(record.outline)
     store.setTopic(record.title)
     store.setOutline(record.outline.raw, pages)
     store.setRecordId(record.id)
@@ -60,7 +61,8 @@ export function useGenerationRestore() {
     try {
       const result = await createHistory(store.topic, {
         raw: store.outline.raw,
-        pages: store.outline.pages
+        pages: store.outline.pages,
+        context: { platform: store.platform, style: store.contentStyle }
       })
       if (result.success && result.record_id) {
         store.setRecordId(result.record_id)

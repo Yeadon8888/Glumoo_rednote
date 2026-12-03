@@ -184,7 +184,7 @@ class ContentService:
                 outline=outline
             )
             from backend.style_profiles import get_content_style_instruction
-            style_instruction = get_content_style_instruction(style_id)
+            style_instruction = get_content_style_instruction(style_id, platform)
             if style_instruction:
                 prompt += f"\n\n本次内容风格要求：\n{style_instruction}"
 
@@ -227,6 +227,14 @@ class ContentService:
                 tags = [t.strip() for t in tags.split(',')]
 
             from backend.style_profiles import is_glumoo_style
+            if platform == "instagram":
+                from backend.services.instagram import require_english_copy
+                if not titles or not tags:
+                    raise ValueError("Instagram 发布文案缺少标题或标签，请重新生成。")
+                for title in titles:
+                    require_english_copy(title, "发布标题")
+                require_english_copy(copywriting, "正文")
+                tags = [require_english_copy(t, "标签").strip().lstrip("#") for t in tags]
             if platform == "xiaohongshu" and is_glumoo_style(style_id):
                 disclosure = "场景图片由 AI 生成，仅作品牌创意展示。"
                 if disclosure not in copywriting:
