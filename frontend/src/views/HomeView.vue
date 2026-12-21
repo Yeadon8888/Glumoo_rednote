@@ -154,7 +154,8 @@ async function handleGenerate() {
       selectedProductFiles.value,
       composerRef.value?.notePanel?.study?.id,
       composerRef.value?.notePanel?.notes,
-      glumoo ? picks.map(p => p.id) : []
+      glumoo ? picks.map(p => p.id) : [],
+      glumoo ? panel?.skipped : []
     )
 
     if (result.success && result.pages) {

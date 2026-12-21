@@ -183,14 +183,15 @@ class OutlineService:
                     "你是 Glumoo 品牌宠物生活方式摄影的创意总监。依据六张参考图及本次主题制定摄影分镜，"
                     "不要制作信息图、知识卡片或电商促销排版。每页之间用 <page> 分隔，"
                     "每页第一行为 [内容] 或 [封面]。六张正文各自明确唯一参考图序号 1–6，"
-                    "编号不得重复。每页描述具体可拍摄的生活事件、构图、光线、人物宠物关系和产品位置，"
+                    "每页单独写一行「主参考图序号：数字」，编号不得重复。参考图不能替换主题指定的宠物。每页描述具体可拍摄的生活事件、构图、光线、人物宠物关系和产品位置，"
                     "把消费者文字留给后期，不能要求模型画标题、图标或说明卡。\n"
                     f"本次主题：{topic}\n{user_images_context}"
                 )
                 if reference_choices:
+                    from backend.services.visual_research import guidance
                     start = len(images) - len(reference_choices) + 1
                     prompt += "\n参考图使用依据（按输入顺序）：\n" + "\n".join(
-                        f"图{index} · {item['basis']} · {item['reason']}"
+                        f"图{index} · {item['basis']} · {item['reason']} {guidance(item)}"
                         for index, item in enumerate(reference_choices, start=start)
                     )
                 prompt += "\n\n" + product_scope_instruction(product_names or [])

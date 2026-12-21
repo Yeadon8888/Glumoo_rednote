@@ -3,12 +3,11 @@ import hashlib
 import json
 import logging
 from itertools import chain
-import re
 from functools import lru_cache
 from pathlib import Path
 
 from backend.services.glumoo_reference_library import GlumooReferenceLibrary
-from backend.style_profiles import get_glumoo_style_instruction
+from backend.services.reference_ranking import ranked_keys, score_photo
 from backend.utils.image_compressor import compress_image
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -71,23 +70,6 @@ def feature_index():
     return json.loads(path.read_text())
 
 
-def _terms(text):
-    words = re.findall(r"[\u4e00-\u9fff]+|[a-z0-9]+", text.casefold().replace("犬", "狗"))
-    terms = {w[i:i+2] for w in words for i in range(len(w)-1)}
-    terms.update(c for c in "猫狗爪窗碗布木光叶篮" if any(c in w for w in words))
-    return terms
-
-
-# Photographic features shared by style briefs and visually reviewed captions.
-VISUAL_CUES = (
-    ("俯拍", "俯看", "俯视", "从上方"), ("仰拍", "底视", "仰视", "低机位"),
-    ("近距", "微距", "近拍", "特写"), ("轮廓", "剪影", "逆光"),
-    ("错层", "层次", "前后景", "纵深", "通道"), ("木格", "书墙", "书架", "木架"),
-    ("光差", "斜影", "阴影", "光影"), ("植物", "蕨叶", "叶脉", "草木"),
-    ("编纹", "编织", "藤编", "篮"), ("动作", "奔跑", "跳起", "追逐"),
-)
-
-
 @lru_cache(maxsize=1)
 def _metadata():
     return {**feature_index(), **{k: entry for k, (_, entry) in style_examples().items()}}
@@ -101,39 +83,51 @@ def _basis(entry, number):
     return "风格自带示例" if entry.get("example") else "同风格参考"
 
 
-def ranked_references(files, topic, style, excluded=()):
+def _choice(key, entry, number, hints, conflict):
+    return {
+        "id": key, "url": "/api/studio/references/" + key,
+        "reason": entry["reason"], "basis": _basis(entry, number),
+        "match": hints, "different_pet": conflict,
+    }
+
+
+def ranked_references(files, topic, style, excluded=(), *, selected=()):
     number = int(style.split("_")[1]) if style != "glumoo" else None
-    brief = ""
-    if number:
-        instruction = get_glumoo_style_instruction(style)
-        brief = next((line for line in instruction.splitlines() if "**视觉语言**" in line), instruction.splitlines()[0])
-    topic_terms, style_terms = _terms(topic), _terms(brief)
-    cues = [group for group in VISUAL_CUES if any(word in brief for word in group)]
-    ranked = []
     metadata = _metadata()
+    for key, hints, conflict in ranked_keys(files, metadata, topic, number, selected, excluded):
+        yield _choice(key, metadata[key], number, hints, conflict)
+
+
+@lru_cache(maxsize=512)
+def _preview_digest(path, mtime, size):
+    # Cache only verified content hashes. A changed library file is re-read.
+    return hashlib.sha256(_read_reference(path)).digest()
+
+
+def reference_catalog(topic, style):
+    files = library_files()
+    items = list(ranked_references(files, topic, style))
+    seen = {item["id"] for item in items}
+    number = int(style.split("_")[1]) if style != "glumoo" else None
+    # Keep alternate shots in a series available for manual selection.
     for key in files:
-        entry = metadata.get(key)
-        if key in excluded or not entry:
+        if key in seen:
             continue
-        description = entry["reason"].replace("犬", "狗")
-        exact = number in entry["styles"] if number else not entry.get("example")
-        score = sum(len(t) for t in topic_terms if t in description)
-        score += sum(len(t) for t in style_terms if t in description)
-        score += 4 * sum(any(w in description for w in group) for group in cues)
-        tie = hashlib.sha256((topic + style + key).encode()).digest()
-        # Prefer the reviewed photo library over examples of a different style.
-        tier = 0 if exact else 2 if entry.get("example") else 1
-        basis = _basis(entry, number)
-        ranked.append((tier, -score, tie, key, entry, basis))
-    used_groups = {metadata[k]["group"] for k in excluded if k in metadata}
-    for _, _, _, key, entry, basis in sorted(ranked):
-        if entry["group"] not in used_groups:
-            used_groups.add(entry["group"])
-            yield {"id": key, "url": "/api/studio/references/" + key, "reason": entry["reason"], "basis": basis}
+        entry = _metadata().get(key)
+        if entry:
+            _, _, hints, conflict = score_photo(topic, number, entry)
+            items.append(_choice(key, entry, number, hints, conflict))
+        else:
+            items.append({"id": key, "url": "/api/studio/references/" + key, "reason": "图库照片"})
+    return items
 
 
-def resolve_references(topic, style, uploads=(), selected_ids=(), limit=6):
+def resolve_references(topic, style, uploads=(), selected_ids=(), limit=6, *,
+                       excluded_ids=(), preview=False):
     """Keep uploads and explicit picks first, then fill available slots with readable unique images."""
+    if (not isinstance(excluded_ids, (list, tuple)) or len(excluded_ids) > 512
+            or any(not isinstance(k, str) or len(k) > 128 for k in excluded_ids)):
+        raise ValueError("排除的参考图列表无效。")
     if (not isinstance(selected_ids, (list, tuple)) or any(not isinstance(k, str) for k in selected_ids)
             or type(limit) is not int or not 0 <= limit <= 6
             or len(set(selected_ids)) != len(selected_ids) or len(uploads) + len(selected_ids) > limit):
@@ -148,27 +142,79 @@ def resolve_references(topic, style, uploads=(), selected_ids=(), limit=6):
     confirmed = []
     for key in selected_ids:
         entry = _metadata().get(key)
-        confirmed.append({"id": key, "url": "/api/studio/references/" + key,
-                          "reason": entry["reason"] if entry else "本次已确认",
-                          "basis": _basis(entry, number) if entry else "已选参考"})
+        if entry:
+            _, _, hints, conflict = score_photo(topic, number, entry)
+            confirmed.append(_choice(key, entry, number, hints, conflict))
+        else:
+            confirmed.append({"id": key, "url": "/api/studio/references/" + key,
+                              "reason": "本次已确认", "basis": "已选参考"})
 
     seen = {hashlib.sha256(data).digest() for data in images}
-    ranked = ranked_references(files, topic, style, selected_ids)
+    ranked = ranked_references(files, topic, style, excluded_ids, selected=selected_ids)
     for choice in chain(confirmed, ranked):
         path = files.get(choice["id"])
         if path is None:
             continue
         try:
-            data = _read_reference(path)
+            if preview:
+                stat = path.stat()
+                digest = _preview_digest(path, stat.st_mtime_ns, stat.st_size)
+            else:
+                data = _read_reference(path)
+                digest = hashlib.sha256(data).digest()
         except (OSError, ValueError):
             logger.warning("跳过无法读取的参考图 %s", choice["id"])
             continue
-        digest = hashlib.sha256(data).digest()
         if digest in seen:
             continue
         seen.add(digest)
-        images.append(data)
+        if not preview:
+            images.append(data)
         choices.append(choice)
-        if len(images) == limit:
+        if len(seen) == limit:
             return images, choices
+    if preview and excluded_ids:
+        raise ValueError("可替换的不同场景已用完，请重置匹配或从参考库选图。")
     raise OSError("参考库和内置风格示例暂时无法提供六张可用图，请重试。")
+
+
+def binding_numbers(pages):
+    """Keep explicit 1-based page assignments and use each unclaimed photo once."""
+    import re
+    pattern = re.compile(r"(?:绑定的)?主?参考图(?:序号|编号)?[ \t*：:#第]*([1-6１-６])(?!\d)")
+    remaining = list(range(1, 7))
+    chosen = []
+    for page in pages:
+        match = pattern.search(page.get("content", ""))
+        number = int(match.group(1)) if match else None
+        if number in remaining:
+            remaining.remove(number)
+            chosen.append(number)
+        else:
+            chosen.append(None)
+    return [n or remaining.pop(0) for n in chosen]
+
+
+def guidance(choice):
+    traits = "、".join(choice.get("match", []))
+    if choice.get("different_pet"):
+        return f"仅借鉴{traits or '构图和光线'}，参考图的宠物不同，必须按用户主题选用宠物。"
+    if choice.get("basis") == "跨风格摄影参考":
+        return f"仅借鉴{traits or '摄影构图'}，整体风格服从本次选定的风格。"
+    return f"重点参考{traits}。" if traits else ""
+
+
+def bind_references(pages, ids, topic, style):
+    body = [p for p in pages if p.get("type") != "cover"]
+    if len(body) != 6:
+        return
+    number = int(style.split("_")[1]) if style != "glumoo" else None
+    photos = [None] * (6 - len(ids)) + list(ids)
+    for page, slot in zip(body, binding_numbers(body)):
+        page["reference_number"] = slot
+        entry = _metadata().get(photos[slot - 1])
+        if entry:
+            _, _, hints, conflict = score_photo(topic, number, entry)
+            page["reference_guidance"] = guidance(_choice(photos[slot - 1], entry, number, hints, conflict))
+        else:
+            page["reference_guidance"] = ""

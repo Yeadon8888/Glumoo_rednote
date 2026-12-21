@@ -130,6 +130,8 @@ def create_image_blueprint():
                         ),
                         context={"endpoint": "/api/generate", "record_id": record_id},
                     )
+                from backend.services.visual_research import bind_references
+                bind_references(pages, ids or [], user_topic, style_id)
                 if not product_images:
                     return api_error_response(
                         validation_error(

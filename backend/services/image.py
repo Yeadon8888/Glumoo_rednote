@@ -268,6 +268,7 @@ class ImageService:
                     raise ValueError("重试页面与已确认大纲不一致。")
                 if index and not (Path(self._get_task_dir(task_id)) / "0.png").exists():
                     raise ValueError("请先完成第一张正文图。")
+                page = state["pages"][index]
                 reference_image = None
                 user_images, product_images = state["user_images"], state["product_images"]
                 product_names = state["product_names"]
@@ -294,6 +295,8 @@ class ImageService:
                 )
                 from backend.services.glumoo_product_scope import product_scope_instruction
                 prompt += "\n\n" + product_scope_instruction(product_names or [])
+                prompt += "\n严格保留主题指定的宠物种类，不能跟随摄影参考图改变物种。"
+                prompt += page.get("reference_guidance", "")
             elif platform == "instagram":
                 prompt = (
                     "Create one portrait 4:5 Instagram carousel slide. Set the approved English slide title "
@@ -357,6 +360,9 @@ class ImageService:
                             import re
                             match = re.search(r"(?:绑定的)?主?参考图(?:序号)?\s*[：:#]?\s*([1-6])", page_content)
                             reference_index = int(match.group(1)) - 1 if match else index % len(user_images)
+                            slot = page.get("reference_number")
+                            if isinstance(slot, int) and 1 <= slot <= len(user_images):
+                                reference_index = slot - 1
                             reference_images.append(user_images[reference_index])
                         else:
                             reference_images.extend(user_images)

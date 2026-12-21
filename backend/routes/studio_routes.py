@@ -144,13 +144,16 @@ def references():
     from backend.style_profiles import is_glumoo_style
     from backend.services.visual_research import resolve_references
     data = request.get_json()
-    topic = (data.get("topic") or "").strip()
+    if not isinstance(data, dict) or not isinstance(data.get("topic", ""), str):
+        return jsonify(error="主题格式错误"), 400
+    topic = data.get("topic", "").strip()
     style = data.get("style")
-    if not topic or len(topic)>1000 or not is_glumoo_style(style):
-        return jsonify(error="请先选择 Glumoo 风格并输入主题"), 400
+    if len(topic) > 1000 or not isinstance(style, str) or not is_glumoo_style(style):
+        return jsonify(error="请选择 Glumoo 风格，主题不超过 1000 字。"), 400
     try:
         ids = data.get("selected_ids", [])
-        _, choices = resolve_references(topic, style, selected_ids=ids, limit=data.get("limit", 6))
+        _, choices = resolve_references(topic, style, selected_ids=ids, limit=data.get("limit", 6),
+                                        excluded_ids=data.get("excluded_ids", []), preview=True)
         return jsonify(items=choices)
     except ValueError as exc:
         return jsonify(error=str(exc)), 400
@@ -189,6 +192,8 @@ def native_image(task, name):
 
 @studio.get("/reference-library")
 def reference_list():
-    from backend.services.visual_research import library_files
-    return jsonify(items=[{"id": key, "url": f"/api/studio/references/{key}"}
-                          for key in library_files()])
+    from backend.services.visual_research import reference_catalog
+    from backend.style_profiles import is_glumoo_style
+    style = request.args.get("style", "glumoo")
+    topic = request.args.get("topic", "")[:1000]
+    return jsonify(items=reference_catalog(topic, style if is_glumoo_style(style) else "glumoo"))

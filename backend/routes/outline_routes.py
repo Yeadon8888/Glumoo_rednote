@@ -82,7 +82,9 @@ def create_outline_blueprint():
                 try:
                     ids = (json.loads(fields.get("reference_ids", "[]"))
                            if request.mimetype == "multipart/form-data" else fields.get("reference_ids", []))
-                    images, library_choices = resolve_references(topic, style_id, images, ids)
+                    excluded = (json.loads(fields.get("excluded_reference_ids", "[]"))
+                                if request.mimetype == "multipart/form-data" else fields.get("excluded_reference_ids", []))
+                    images, library_choices = resolve_references(topic, style_id, images, ids, excluded_ids=excluded)
                 except ValueError as exc:
                     return api_error_response(validation_error(str(exc)))
                 except OSError:
