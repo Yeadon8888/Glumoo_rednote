@@ -6,6 +6,7 @@ on:
 
 jobs:
   backend:
+    needs: frontend
     runs-on: ubuntu-latest
 
     steps:
@@ -19,6 +20,15 @@ jobs:
 
       - name: Install uv
         uses: astral-sh/setup-uv@v5
+
+      - name: Use the built SPA for authenticated browser routes
+        uses: actions/download-artifact@v4
+        with:
+          name: frontend-dist
+          path: frontend/dist
+
+      - name: Install the same CJK fonts as the production image
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends fonts-noto-cjk
 
       - name: Install backend dependencies
         run: uv sync --locked
@@ -55,6 +65,14 @@ jobs:
       - name: Build frontend
         working-directory: frontend
         run: pnpm build
+
+      - name: Share the production frontend with backend tests
+        uses: actions/upload-artifact@v4
+        with:
+          name: frontend-dist
+          path: frontend/dist
+          retention-days: 1
+          if-no-files-found: error
 
   container:
     runs-on: ubuntu-latest
