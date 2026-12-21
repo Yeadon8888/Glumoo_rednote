@@ -4,7 +4,7 @@
       <div>
         <h1 class="page-title">编辑大纲</h1>
         <p class="page-subtitle">
-          {{ dual ? '核对六页中文短句和封面。确认后生成两版文案和图片，生图使用 TokensFactory gpt-image-2。' : '调整页面顺序，修改文案' }}
+          {{ dual ? '核对六页中文短句和封面。确认后生成两版文案和图片，生图使用 沧元 GPT Image 2 · 2K。' : '调整页面顺序，修改文案' }}
           <span v-if="isSaving" class="save-indicator saving">保存中...</span>
           <span v-else class="save-indicator saved">已保存</span>
         </p>

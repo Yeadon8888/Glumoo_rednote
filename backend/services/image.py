@@ -385,6 +385,7 @@ class ImageService:
                                 prompt=prompt, aspect_ratio=aspect_ratio,
                                 temperature=self.provider_config.get('temperature', 1.0),
                                 model=model, reference_images=reference_images or None, generation_trace=trace,
+                                job_dir=Path(self._get_task_dir(task_id)) / "upstream" / str(int(index)),
                             )
                             break
                         except ImageModelUnavailable:
@@ -1506,14 +1507,14 @@ def dual_service(task_id):
         raise ValueError("双平台任务编号无效。")
     with _dual_lock:
         if _dual_instance is None:
-            if not os.getenv("TOKENSFACTORY_API_KEY"):
+            if not os.getenv("CANGYUAN_IMAGE_API_KEY"):
                 raise ValueError("双平台生图服务未配置。")
-            instance = ImageService("tokensfactory_gpt_image")
+            instance = ImageService("cangyuan_gpt_image")
             instance.history_root_dir = instance.history_service.history_dir
             config = instance.provider_config
-            if (config.get("model") != "gpt-image-2" or config.get("model_order")
-                    or config.get("base_url") != "https://tokensfactory.cc/v1"):
-                raise ValueError("请检查双平台 TokensFactory gpt-image-2 配置。")
+            if (config.get("model") != "gpt-image-2-2k" or config.get("model_order")
+                    or config.get("base_url") != "https://direct-api.cangyuansuanli.cn/v1"):
+                raise ValueError("请检查双平台 沧元 gpt-image-2-2k 配置。")
             _dual_instance = instance
         folder = Path(_dual_instance._get_task_dir(task_id))
         if task_id not in _dual_instance._task_states and (folder / "inputs/job.json").is_file():

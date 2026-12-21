@@ -48,7 +48,7 @@ def test_review_versions_and_immutable_export(client, history, tmp_path):
 
 
 def test_cpa_order_and_private_key(client, history, monkeypatch):
-    monkeypatch.setattr("backend.routes.studio_routes.cpa_models",lambda: ["gpt-image-2","gpt-image-2.6-flare"])
+    monkeypatch.setattr("backend.routes.studio_routes.image_models",lambda: ["gpt-image-2","gpt-image-2.6-flare"])
     url = "/api/studio/settings"
     assert client.put(url,json={"models":["invented"]}).status_code == 400
     r = client.put(url,json={"models":["gpt-image-2.6-flare","gpt-image-2"],"tikhub_key":"secret-fixture"})

@@ -20,7 +20,8 @@ def resolve_api_key(provider_config: Dict[str, Any]) -> Dict[str, Any]:
         return resolved
 
     env_names = _normalize_env_names(resolved.get("api_key_env"))
-    env_names.extend(["GOOGLE_API_KEY", "GEMINI_API_KEY"])
+    if not env_names:
+        env_names.extend(["GOOGLE_API_KEY", "GEMINI_API_KEY"])
 
     seen = set()
     for env_name in env_names:

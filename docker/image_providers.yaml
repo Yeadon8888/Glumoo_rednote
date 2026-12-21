@@ -1,55 +1,19 @@
-# 图片生成服务配置
-#
-# 部署说明：
-# 1. 本地 Docker: 挂载包含 API Key 的 image_providers.yaml 文件
-# 2. Railway 等云平台: 设置环境变量 GOOGLE_API_KEY 或 GEMINI_API_KEY
-# 3. Web 界面: 在"系统设置"页面配置 API Key
-#
-active_provider: cpa_gpt_image
-
+# Redbook 单平台和双平台共用沧元 IMAGE 分组。密钥只通过环境变量注入。
+active_provider: cangyuan_gpt_image
 providers:
-  # Internal CPA synchronous GPT Image 2 API
-  cpa_gpt_image:
+  cangyuan_gpt_image:
     type: image_api
-    api_key_env: CPA_IMAGE_API_KEY
-    base_url: https://cliproxyapi-production-2dde.up.railway.app/v1
+    api_key_env: CANGYUAN_IMAGE_API_KEY
+    base_url: https://direct-api.cangyuansuanli.cn/v1
     endpoint_type: /v1/images/generations
     edit_endpoint: /v1/images/edits
-    model: gpt-image-2.6-sunburst
-    model_order: [gpt-image-2.6-sunburst, gpt-image-2.6-flare, gpt-image-2]
-    portrait_size: 1536x2048
+    model: gpt-image-2-2k
+    cangyuan_async: true
     default_aspect_ratio: "3:4"
-    image_size: 1024x1536
     output_size: 1536x2048
-    quality: high
-    response_format: b64_json
-    output_format: png
+    quality: 2k
     high_concurrency: true
     max_concurrent: 5
     min_free_storage_mb: 96
-    orphan_grace_seconds: 600
+    orphan_grace_seconds: 1200
     create_retry_count: 0
-    create_retry_base_delay: 12
-
-  # TokensFactory synchronous GPT Image 2 series API
-  tokensfactory_gpt_image:
-    type: image_api
-    api_key_env: TOKENSFACTORY_API_KEY
-    base_url: https://tokensfactory.cc/v1
-    endpoint_type: /v1/images/generations
-    edit_endpoint: /v1/images/edits
-    model: gpt-image-2
-    reference_field: image
-    portrait_size: 1536x2048
-    default_aspect_ratio: "3:4"
-    image_size: 2048x2048
-    output_size: 1536x2048
-    quality: high
-    response_format: url
-    output_format: png
-    high_concurrency: true
-    max_concurrent: 5
-    min_free_storage_mb: 96
-    orphan_grace_seconds: 600
-    create_retry_count: 0
-    create_retry_base_delay: 12

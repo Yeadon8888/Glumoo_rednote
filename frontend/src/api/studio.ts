@@ -10,7 +10,7 @@ export interface Study {
   selected: string[]
 }
 export interface Pick {id:string; url:string; reason:string; basis?:string; match?:string[]; different_pet?:boolean}
-export interface StudioSettings {tikhub_configured:boolean; models:string[]}
+export interface StudioSettings {tikhub_configured:boolean; models:string[]; fixed_model:boolean; image_provider:string}
 export const loadStudio = async () => (await axios.get<StudioSettings>(url+'/settings')).data
 export const saveStudio = async (data: {tikhub_key?:string; models?:string[]}) => (await axios.put<StudioSettings>(url+'/settings',data)).data
 export const discoverModels = async () => (await axios.get<{models:string[]}>(url+'/models')).data.models

@@ -5,6 +5,7 @@ import io
 import time
 import random
 import requests
+from urllib.parse import urlsplit
 from typing import Dict, Any, Optional, List, Union
 from PIL import Image, UnidentifiedImageError
 from .base import ImageGeneratorBase
@@ -100,7 +101,14 @@ class ImageApiGenerator(ImageGeneratorBase):
         logger.info(f"Image API 生成图片: model={model}, aspect_ratio={aspect_ratio}, endpoint={self.endpoint_type}")
 
         # 根据端点类型选择不同的生成方式
-        if 'videos' in self.endpoint_type:
+        if self.config.get("cangyuan_async"):
+            from .cangyuan import generate
+            image_data = generate(
+                self, prompt, aspect_ratio, model,
+                self._collect_reference_images(reference_image, reference_images),
+                kwargs["job_dir"], kwargs.get("generation_trace"),
+            )
+        elif 'videos' in self.endpoint_type:
             image_data = self._generate_via_videos_api(
                 prompt, aspect_ratio, model, reference_image, reference_images
             )
@@ -659,22 +667,22 @@ class ImageApiGenerator(ImageGeneratorBase):
 
     def _download_image(self, url: str) -> bytes:
         """下载图片并返回二进制数据"""
-        logger.info(f"下载图片: {url[:100]}...")
+        logger.info("下载生成图片")
         try:
             headers = {}
-            if self.base_url and url.startswith(self.base_url):
+            if self.base_url and urlsplit(url)[:2] == urlsplit(self.base_url)[:2]:
                 headers["Authorization"] = f"Bearer {self.api_key}"
 
             response = requests.get(url, headers=headers, timeout=60)
             if response.status_code == 200:
                 content_type = response.headers.get("Content-Type", "")
                 if "application/json" in content_type:
-                    raise Exception(f"下载结果不是图片: {response.text[:300]}")
+                    raise ValueError("下载结果不是图片")
                 logger.info(f"✅ 图片下载成功: {len(response.content)} bytes")
                 return response.content
             else:
                 raise Exception(f"下载图片失败: HTTP {response.status_code}")
         except requests.exceptions.Timeout:
             raise Exception("❌ 下载图片超时，请重试")
-        except Exception as e:
-            raise Exception(f"❌ 下载图片失败: {str(e)}")
+        except requests.RequestException:
+            raise RuntimeError("下载图片失败，请稍后重试") from None

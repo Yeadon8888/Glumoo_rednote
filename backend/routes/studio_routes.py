@@ -14,11 +14,11 @@ from backend.services.tikhub import import_note, research
 studio = Blueprint("studio", __name__, url_prefix="/studio")
 
 
-def cpa_models():
-    provider = Config.get_image_provider_config("cpa_gpt_image")
+def image_models():
+    provider = Config.get_image_provider_config()
     base = provider["base_url"].rstrip("/").removesuffix("/v1")
     r = requests.get(base + "/v1/models", headers={"Authorization": "Bearer " + provider["api_key"]},
-                     timeout=(5,15))
+                     timeout=(5,15), allow_redirects=False)
     r.raise_for_status()
     return [m["id"] for m in r.json()["data"] if re.fullmatch(r"gpt-image-[\w.-]+", m.get("id", ""))]
 
@@ -26,23 +26,27 @@ def cpa_models():
 @studio.get("/models")
 def models():
     try:
-        return jsonify(models=cpa_models())
+        return jsonify(models=image_models())
     except (ValueError, KeyError, requests.RequestException):
-        return jsonify(error="无法读取 CPA 模型目录，请检查图片服务连接"), 502
+        return jsonify(error="无法读取图片模型目录，请检查图片服务连接"), 502
 
 
 @studio.route("/settings", methods=["GET", "PUT"])
 def settings():
-    config = Config.load_image_providers_config().get("providers", {}).get("cpa_gpt_image", {})
+    active = Config.get_active_image_provider()
+    config = Config.load_image_providers_config().get("providers", {}).get(active, {})
+    fixed = active == "cangyuan_gpt_image"
     if request.method == "PUT":
         data = request.get_json()
         values = {}
         if "models" in data:
+            if fixed:
+                return jsonify(error="沧元生图模型由部署配置指定"), 400
             order = data["models"]
             if not isinstance(order, list) or not 1 <= len(order) <= 8 or not all(isinstance(x,str) for x in order):
                 return jsonify(error="请选择 1 至 8 个图片模型"), 400
             try:
-                catalog = cpa_models()
+                catalog = image_models()
             except (ValueError, KeyError, requests.RequestException):
                 return jsonify(error="无法向 CPA 核对模型，本次配置未保存"), 502
             if len(set(order)) != len(order) or set(order)-set(catalog):
@@ -55,7 +59,8 @@ def settings():
             values["tikhub_key"] = key.strip()
         save_settings(values)
     return jsonify(tikhub_configured=bool(setting("tikhub_key") or os.getenv("TIKHUB_API_KEY")),
-                   models=setting("cpa_models", config.get("model_order", [])))
+                   image_provider=active, fixed_model=fixed,
+                   models=[config["model"]] if fixed else setting("cpa_models", config.get("model_order", [])))
 
 
 @studio.post("/research/note")

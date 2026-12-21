@@ -304,8 +304,10 @@ def _load_provider_config(provider_type: str, provider_name: str, config: dict) 
                 saved = resolve_api_key(providers[provider_name])
                 config['api_key'] = saved.get('api_key')
 
-                if not config['base_url']:
-                    config['base_url'] = saved.get('base_url')
+                # A stored credential must stay bound to its configured endpoint.
+                config['base_url'] = saved.get('base_url')
+                if provider_type == 'image_api':
+                    config['endpoint_type'] = saved.get('endpoint_type')
                 if not config['model']:
                     config['model'] = saved.get('model')
                 if not config.get('endpoint_type') and saved.get('endpoint_type'):
@@ -443,6 +445,7 @@ def _test_image_api(config: dict) -> dict:
     response = requests.get(
         url,
         headers={'Authorization': f"Bearer {config['api_key']}"},
+        allow_redirects=False,
         timeout=30
     )
 

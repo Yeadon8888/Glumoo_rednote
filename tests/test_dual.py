@@ -46,9 +46,9 @@ def setup_offline(tmp_path, monkeypatch):
     monkeypatch.setattr(history, "_service_instance", h)
     monkeypatch.setattr(image, "_dual_instance", None)
     config = yaml.safe_load(Path("docker/image_providers.yaml").read_text())
-    config["providers"]["tokensfactory_gpt_image"]["request_interval_seconds"] = 0
+    config["providers"]["cangyuan_gpt_image"]["request_interval_seconds"] = 0
     monkeypatch.setattr(Config, "_image_providers_config", config)
-    monkeypatch.setenv("TOKENSFACTORY_API_KEY", "offline")
+    monkeypatch.setenv("CANGYUAN_IMAGE_API_KEY", "offline")
     service = content.ContentService.__new__(content.ContentService)
     service.text_config = dict(active_provider="mock", providers={"mock": {"model": "text"}})
     service.client = Mock()
@@ -72,9 +72,11 @@ def test_dual_flow(client, tmp_path, monkeypatch):
     assert response.data.count(b"event: complete") == 7, response.data.decode()
     assert text.generate_text.call_count == 1 and images.call_count == 6
     for call in images.call_args_list:
-        assert call.args[0] == "https://tokensfactory.cc/v1/images/edits"
-        assert call.kwargs["data"]["model"] == "gpt-image-2"
-        assert [f[0] for f in call.kwargs["files"]] == ["image", "image"]
+        assert call.args[0] == "https://direct-api.cangyuansuanli.cn/v1/images/edits"
+        assert call.kwargs["data"]["model"] == "gpt-image-2-2k"
+        assert [f[0] for f in call.kwargs["files"]] == ["image[]", "image[]"]
+        assert call.kwargs["data"]["async"] == "true"
+        assert call.kwargs["data"]["size"] == "3:4"
     client.post("/api/generate", json=request, buffered=True)
     assert text.generate_text.call_count == 1 and images.call_count == 6
     entry = client.get("/api/history/" + record).json["record"]
