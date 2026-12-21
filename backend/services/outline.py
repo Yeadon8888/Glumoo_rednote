@@ -215,6 +215,9 @@ class OutlineService:
                                "产品署名采用包装上可核实的英文名，无法确认时使用 Glumoo。")
                 else:
                     prompt += "\n用简体中文输出。"
+                    if platform == "dual":
+                        prompt += ("双平台共用本套无字照片。上图短句独占一行，中文 8–18 字，"
+                                   "标题不超过 14 字。画面上下各留 5% 裁切空间，底部留出短句位置。")
 
             # 从配置中获取模型参数
             active_provider = self.text_config.get('active_provider', 'google_gemini')
@@ -261,6 +264,11 @@ class OutlineService:
                             suggestion="系统已自动校正一次，但模型仍引入未选中的产品。请重试生成，所选产品无需调整。",
                             status=502, retryable=True,
                         ).to_dict()}
+            if platform == "dual":
+                for i, page in enumerate(pages):
+                    page["index"] = i
+                if [page["type"] for page in pages] != ["content"] * 6 + ["cover"]:
+                    return {"success": False, "error": "本次分镜未返回六张正文和末页封面，请重新生成大纲。"}
             if platform == "instagram":
                 from backend.services.glumoo_postprocess import cover_copy, extract_overlay_text
                 from backend.services.instagram import require_english_copy

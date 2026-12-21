@@ -48,7 +48,19 @@ export interface HistoryRecord {
   task_id: string | null
 }
 
+export interface Edition {
+  title: string
+  subtitle: string
+  slides: string[]
+  titles?: string[]
+  post: string
+  comment: string
+  translation?: string
+}
+
 export interface HistoryDetail {
+  dual_running?: boolean
+  content?: { xiaohongshu?: Edition; instagram?: Edition }
   id: string
   title: string
   created_at: string

@@ -36,6 +36,8 @@ def extract_overlay_text(page_content: str, fallback: str = "把日常照护，�
     text = re.sub(r"[#*_<>]+", "", text).strip(" \t\"'“”‘’。")
     if platform == "instagram":
         return require_english_copy(text, "上图短句")
+    if platform == "dual":
+        return text
     return (text or fallback)[:28]
 
 
@@ -135,6 +137,8 @@ def _headline_layout(text):
             right = "".join(tokens[index:]).lstrip()
             if not left or not right or right[0] in "，。！？、；：,.!?）】”" or left[-1] in "（【“":
                 continue
+            if left.lower() in ("a", "the", "an") or right.lower() in ("a", "the", "an"):
+                continue
             a, b = font.getlength(left), font.getlength(right)
             if max(a, b) > max_width:
                 continue
@@ -199,3 +203,45 @@ def render_cover(source_path: str | Path, output_path: str | Path | BinaryIO, ti
     for (text, font, offset), box in zip(runs, boxes):
         draw.text((x - box[0], y + offset), text, font=font, fill=BRAND_BLUE, anchor="lt")
     canvas.save(output_path, format="PNG", optimize=True)
+
+
+def render_slide(photo: bytes, output: BinaryIO, text: str, english: bool) -> None:
+    """Place a single short line or balanced pair in a quiet, contrasting area."""
+    from io import BytesIO
+    with Image.open(BytesIO(photo)) as source:
+        canvas = _fit_delivery(source)
+    draw = ImageDraw.Draw(canvas)
+    font = _cover_font(34, False)
+    if english:
+        require_english_copy(text, "轮播短句")
+    gray = canvas.convert("L").resize((270, 360), Image.Resampling.BOX)
+    edges = gray.filter(ImageFilter.FIND_EDGES)
+    variants = [text]
+    cuts = [i for i in range(1, len(text)) if text[i] not in "，。！？、,.!?" and
+            (text[i].isspace() if english else not (text[i-1].isascii() and text[i].isascii()))]
+    if cuts:
+        mid = min(cuts, key=lambda i: abs(font.getlength(text[:i]) - font.getlength(text[i:])))
+        variants.append(text[:mid].rstrip() + "\n" + text[mid:].lstrip())
+    best = None
+    for variant in variants:
+        left, top, right, bottom = draw.multiline_textbbox((0, 0), variant, font=font, spacing=10)
+        w, h = right - left, bottom - top
+        if w > canvas.width - 144:
+            continue
+        for x in (72, canvas.width - w - 72, (canvas.width - w) // 2):
+            for y in (canvas.height - h - 98, 88, canvas.height - h - 210, 204):
+                box = ((x-12)//4, (y-12)//4, (x+w+12)//4, (y+h+12)//4)
+                detail = ImageStat.Stat(edges.crop(box)).mean[0]
+                hist = gray.crop(box).histogram()
+                dark, light = sum(hist[:112]), sum(hist[180:])
+                color = BRAND_BLUE if light >= dark else "white"
+                contrast = max(dark, light) / sum(hist)
+                score = detail + (1-contrast)*48 + variant.count("\n")*4
+                if best is None or score < best[0]:
+                    best = score, variant, color, x-left, y-top
+    if best is None:
+        raise ValueError("轮播短句过长，请压缩至两行。")
+    score, variant, color, x, y = best
+    draw.multiline_text((x, y), variant, font=font, fill=color, spacing=10,
+                        stroke_width=int(score > 23), stroke_fill="white" if color == BRAND_BLUE else "#263b55")
+    canvas.save(output, format="PNG")

@@ -19,6 +19,10 @@
         </fieldset>
         <input ref="assetInput" type="file" accept="image/png,image/jpeg,image/webp" multiple hidden @change="handleBrandAssetUpload" />
       </div>
+      <p v-if="selectedPlatform === 'dual'" class="dual-hint">
+        <strong>小红书 · 中文 ＋ Instagram · 英文</strong>
+        <span>共用 6 张底图，分别排版。每版含封面、正文图和 Word 文案。</span>
+      </p>
       <p v-if="assetMessage" class="asset-status" role="status">{{ assetMessage }}</p>
       <p v-if="assetError" class="asset-error" role="alert">{{ assetError }}</p>
       <div v-if="showAssetLibrary" class="asset-grid">
@@ -172,7 +176,7 @@ const notePanel = ref<InstanceType<typeof NoteReferences>|null>(null)
 const researchPanel=ref<InstanceType<typeof ResearchPanel>|null>(null)
 const favorites=ref<string[]>([])
 try {const saved=JSON.parse(localStorage.getItem('glumoo.favoriteStyles')||'[]');if(Array.isArray(saved))favorites.value=saved.filter(x=>typeof x==='string')} catch {}
-const sortedStyles=computed(()=>[...contentStyles].sort((a,b)=>Number(favorites.value.includes(b.id))-Number(favorites.value.includes(a.id))))
+const sortedStyles=computed(()=>contentStyles.filter(s => store.platform !== 'dual' || s.id.startsWith('glumoo')).sort((a,b)=>Number(favorites.value.includes(b.id))-Number(favorites.value.includes(a.id))))
 function toggleFavorite(){const id=store.contentStyle;favorites.value=favorites.value.includes(id)?favorites.value.filter(x=>x!==id):[...favorites.value,id];localStorage.setItem('glumoo.favoriteStyles',JSON.stringify(favorites.value))}
 
 import { normalizeApiError } from '../../utils/errors'
@@ -249,7 +253,7 @@ const preparationHint = computed(() => {
   if (chosenStyle.value.startsWith('glumoo') && count > 6) return `请移除 ${count - 6} 张参考图。`
   return ''
 })
-const platforms = [{value:'xiaohongshu', label:'小红书 · 中文'}, {value:'instagram', label:'Instagram · 英文'}] as const
+const platforms = [{value:'dual', label:'双平台'}, {value:'xiaohongshu', label:'小红书'}, {value:'instagram', label:'Instagram'}] as const
 const selectedPlatform = ref(store.platform || 'xiaohongshu')
 
 /**
@@ -775,6 +779,8 @@ defineExpose({
   gap: 8px;
 }
 
+.dual-hint {text-align:left;display:flex;align-items:baseline;gap:5px 14px;flex-wrap:wrap;margin:14px 0 0;font-size:13px;color:#4d617c;line-height:1.7}
+.dual-hint strong {color:#074bbc;font-size:14px}
 .platform-switch {position:relative;display:flex;gap:3px;min-width:0;margin:0 0 0 auto;padding:3px;border:1px solid #d1d9e6;border-radius:12px;background:#f5f7fb}
 .platform-switch legend {position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
 .platform-switch label {position:relative;flex:1;cursor:pointer}
@@ -782,7 +788,7 @@ defineExpose({
 .platform-switch span {display:flex;align-items:center;justify-content:center;min-height:42px;padding:0 13px;border-radius:9px;color:#48586e;font-size:14px;font-weight:600;white-space:nowrap}
 .platform-switch input:checked + span {color:#074bbc;background:white;box-shadow:0 1px 4px #24396838}
 .platform-switch input:focus-visible + span {outline:2px solid #074bbc}
-@media(max-width:600px) {.platform-switch {width:100%;margin:4px 0 0}}
+@media(max-width:600px) {.platform-switch {width:100%;margin:4px 0 0}.platform-switch span{font-size:13px;padding:0 5px}}
 
 .tool-btn {
   display: flex;

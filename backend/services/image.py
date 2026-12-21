@@ -262,6 +262,16 @@ class ImageService:
         try:
             logger.debug(f"生成图片 [{index}]: type={page_type}")
 
+            if platform == "dual":
+                state = self._task_states[task_id]
+                if not 0 <= index < 6 or page_content != state["pages"][index]["content"]:
+                    raise ValueError("重试页面与已确认大纲不一致。")
+                if index and not (Path(self._get_task_dir(task_id)) / "0.png").exists():
+                    raise ValueError("请先完成第一张正文图。")
+                reference_image = None
+                user_images, product_images = state["user_images"], state["product_images"]
+                product_names = state["product_names"]
+
             # 根据配置选择模板（短 prompt 或完整 prompt）
             from backend.style_profiles import is_glumoo_style
             if is_glumoo_style(style_id):
@@ -392,7 +402,15 @@ class ImageService:
             filename = f"{index}.png"
             task_dir = self._get_task_dir(task_id)
             os.makedirs(task_dir, exist_ok=True)
-            self._save_image(image_data, filename, task_dir)
+            if platform == "dual":
+                from backend.services.dual import render_pair
+                if index == 0:
+                    if (Path(task_dir) / "6.png").exists():
+                        render_pair(self, task_dir, state["content"], 6, image_data)
+                    self._save_image(image_data, "_cover_source.png", task_dir)
+                render_pair(self, task_dir, state["content"], index, image_data)
+            else:
+                self._save_image(image_data, filename, task_dir)
             if self.provider_config.get("type") == "image_api" and trace:
                 from hashlib import sha256
                 native_dir = Path(task_dir) / "native"
@@ -540,6 +558,13 @@ class ImageService:
             "style_id": style_id,
         }
 
+        if platform == "dual":
+            from backend.services.dual import persist_inputs
+            state = self._task_states[task_id]
+            state["content"] = self.history_service.get_record(record_id, sync_images=False)["content"]
+            persist_inputs(task_dir, state, state["content"])
+            self.history_service.update_record(record_id, images={"task_id": task_id, "generated": []})
+
         from backend.style_profiles import is_glumoo_style
         if is_glumoo_style(style_id):
             body_pages = [page for page in pages if page.get("type") != "cover"]
@@ -598,13 +623,15 @@ class ImageService:
                 body_path = os.path.join(task_dir, filename)
                 if position == 0:
                     raw_cover_source_path = os.path.join(task_dir, "_cover_source.png")
-                    shutil.copyfile(body_path, raw_cover_source_path)
+                    if platform != "dual":
+                        shutil.copyfile(body_path, raw_cover_source_path)
                     with open(raw_cover_source_path, "rb") as proof_file:
                         proof_image_data = compress_image(proof_file.read(), max_size_kb=200)
                     self._task_states[task_id]["cover_image"] = proof_image_data
-                render_body_text(body_path, page.get("content", ""), platform)
-                with open(body_path, "rb") as rendered_body:
-                    self._save_image(rendered_body.read(), filename, task_dir)
+                if platform != "dual":
+                    render_body_text(body_path, page.get("content", ""), platform)
+                    with open(body_path, "rb") as rendered_body:
+                        self._save_image(rendered_body.read(), filename, task_dir)
                 self._remember_generated(generated_images, index, filename, total)
                 self._task_states[task_id]["generated"][index] = filename
                 yield {"event": "complete", "data": {
@@ -1040,11 +1067,17 @@ class ImageService:
         cover = BytesIO()
         platform, _ = self._publication_settings(task_id)
         try:
-            title, subtitle = cover_copy(page.get("content", ""), user_topic, state.get("product_names") or [], platform)
-            render_cover(proof_path, cover, title, subtitle, platform)
+            if platform == "dual":
+                from backend.services.dual import render_pair
+                if index != 6 or not all((Path(task_dir) / f"{i}.png").is_file() for i in range(6)):
+                    raise ValueError("请先补全六张正文。")
+                render_pair(self, task_dir, state["content"], index, proof_path.read_bytes())
+            else:
+                title, subtitle = cover_copy(page.get("content", ""), user_topic, state.get("product_names") or [], platform)
+                render_cover(proof_path, cover, title, subtitle, platform)
+                self._save_image(cover.getvalue(), filename, task_dir)
         except ValueError as error:
             return index, False, None, str(error)
-        self._save_image(cover.getvalue(), filename, task_dir)
         if record_id:
             self.history_service.merge_generated_image(
                 record_id, task_id, index, filename, total_count=total_count
@@ -1147,7 +1180,7 @@ class ImageService:
             )
 
         if success:
-            if is_glumoo_style(style_id) and page.get("type") != "cover":
+            if platform != "dual" and is_glumoo_style(style_id) and page.get("type") != "cover":
                 from backend.services.glumoo_postprocess import render_body_text
                 image_path = os.path.join(task_dir, filename)
                 if index == 0:
@@ -1270,7 +1303,7 @@ class ImageService:
             index, success, filename, error = result
             if success:
                 from backend.style_profiles import is_glumoo_style
-                if is_glumoo_style(style_id) and page.get("type") != "cover":
+                if platform != "dual" and is_glumoo_style(style_id) and page.get("type") != "cover":
                     from backend.services.glumoo_postprocess import render_body_text
                     image_path = os.path.join(task_dir, filename)
                     if index == 0:
@@ -1310,7 +1343,7 @@ class ImageService:
         )
         retry_pages = [page for page in pages if page not in glumoo_cover_pages]
 
-        if self.worker_count > 1:
+        if self.worker_count > 1 and platform != "dual":
             with ThreadPoolExecutor(max_workers=self.worker_count) as executor:
                 future_to_page = {
                     executor.submit(
@@ -1453,3 +1486,30 @@ def reset_image_service():
     """重置全局服务实例（配置更新后调用）"""
     global _service_instance
     _service_instance = None
+
+
+_dual_instance = None
+_dual_lock = threading.Lock()
+
+
+def dual_service(task_id):
+    """Keep provider, concurrency and retries separate from legacy jobs."""
+    from backend.services.dual import reload_inputs
+    global _dual_instance
+    if task_id != "task_dual_" + str(uuid.UUID(task_id.removeprefix("task_dual_"))):
+        raise ValueError("双平台任务编号无效。")
+    with _dual_lock:
+        if _dual_instance is None:
+            if not os.getenv("TOKENSFACTORY_API_KEY"):
+                raise ValueError("双平台生图服务未配置。")
+            instance = ImageService("tokensfactory_gpt_image")
+            instance.history_root_dir = instance.history_service.history_dir
+            config = instance.provider_config
+            if (config.get("model") != "gpt-image-2" or config.get("model_order")
+                    or config.get("base_url") != "https://tokensfactory.cc/v1"):
+                raise ValueError("请检查双平台 TokensFactory gpt-image-2 配置。")
+            _dual_instance = instance
+        folder = Path(_dual_instance._get_task_dir(task_id))
+        if task_id not in _dual_instance._task_states and (folder / "inputs/job.json").is_file():
+            _dual_instance._task_states[task_id] = reload_inputs(folder)
+        return _dual_instance

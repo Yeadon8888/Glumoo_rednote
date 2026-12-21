@@ -1,9 +1,10 @@
 <template>
-  <div class="container">
+  <DualResult v-if="store.platform === 'dual'" @reset="startOver" />
+  <div v-else class="container">
     <div class="page-header">
       <div>
         <h1 class="page-title">创作完成</h1>
-        <p class="page-subtitle">恭喜！你的小红书图文已生成完毕，共 {{ store.images.length }} 张</p>
+        <p class="page-subtitle">{{ store.platform === 'instagram' ? 'Instagram' : '小红书' }} 图文已生成，共 {{ store.images.length }} 张</p>
       </div>
       <div style="display: flex; gap: 12px;">
         <button class="btn" @click="startOver" style="background: white; border: 1px solid var(--border-color);">
@@ -100,6 +101,7 @@ import { ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { useGeneratorStore } from '../stores/generator'
 import { regenerateImage } from '../api'
+import DualResult from '../components/result/DualResult.vue'
 import ContentDisplay from '../components/result/ContentDisplay.vue'
 import ErrorCard from '../components/common/ErrorCard.vue'
 import { normalizeApiError, type AppError } from '../utils/errors'

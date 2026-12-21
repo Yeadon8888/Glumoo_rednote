@@ -72,6 +72,8 @@ def create_outline_blueprint():
                 return api_error_response(validation_error("参考笔记无效", str(exc)))
 
             from backend.style_profiles import is_glumoo_style
+            if platform == "dual" and not is_glumoo_style(style_id):
+                return api_error_response(validation_error("双平台请选择 Glumoo 风格。"))
             library_choices = []
             if is_glumoo_style(style_id):
                 if not product_images:
@@ -121,7 +123,7 @@ def create_outline_blueprint():
                     "reference_choices": library_choices,
                     "platform": platform, "style": style_id, "products": product_names,
                     "reference_hashes": [sha256(i).hexdigest() for i in images or []],
-                    "note_references": linked_notes, "research": study, "comparable_history": prior, "sop_version": "2026-11-21",
+                    "note_references": linked_notes, "research": study, "comparable_history": prior, "sop_version": "2026-12-20" if platform == "dual" else "2026-11-21",
                 }
                 return jsonify(result), 200
             else:

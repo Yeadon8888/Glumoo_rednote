@@ -175,7 +175,7 @@ const formattedCopywriting = computed(() => {
 
 // 生成内容
 async function handleGenerate() {
-  if (loading.value) return
+  if (loading.value || store.platform === 'dual') return
 
   loading.value = true
   store.startContentGeneration()

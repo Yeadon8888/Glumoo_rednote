@@ -157,6 +157,9 @@ def create_history_blueprint():
             from pathlib import Path
             from backend.services.studio import review_revision
             record["review_revision"] = review_revision(record)
+            if ((record.get("outline") or {}).get("context") or {}).get("platform") == "dual":
+                from backend.services.dual import job_running
+                record["dual_running"] = job_running(history_service.history_dir, record_id)
             task = (record.get("images") or {}).get("task_id") or ""
             if task and task == Path(task).name and task not in {".", ".."}:
                 native = Path(history_service.history_dir) / task / "native"
@@ -454,7 +457,7 @@ def create_history_blueprint():
                 )
 
             task_id = record.get('images', {}).get('task_id')
-            if not task_id:
+            if not task_id or os.path.basename(task_id) != task_id or task_id in ('.', '..'):
                 return api_error_response(
                     "该记录没有关联的任务图片",
                     status=404,
@@ -471,7 +474,14 @@ def create_history_blueprint():
                 )
 
             # 创建内存中的 ZIP 文件
-            zip_buffer = _create_images_zip(task_dir)
+            if ((record.get("outline") or {}).get("context") or {}).get("platform") == "dual":
+                from backend.services.dual import delivery
+                try:
+                    zip_buffer = delivery(task_dir, record["content"], request.args.get("platform", "dual"))
+                except ValueError as exc:
+                    return api_error_response(str(exc), status=409)
+            else:
+                zip_buffer = _create_images_zip(task_dir)
 
             # 生成安全的下载文件名
             title = record.get('title', 'images')

@@ -47,7 +47,7 @@ export interface GeneratorState {
   topic: string
 
   // 平台风格：xiaohongshu-小红书, instagram-Instagram
-  platform: 'xiaohongshu' | 'instagram'
+  platform: 'xiaohongshu' | 'instagram' | 'dual'
 
   // 产品化内容风格/宠物垂类模板
   contentStyle: ContentStyleId
@@ -141,10 +141,10 @@ export const useGeneratorStore = defineStore('generator', {
       // 用户输入的主题
       topic: saved.topic || '',
 
-      // 平台风格（默认小红书）
-      platform: saved.platform || 'xiaohongshu',
+      // 平台风格（默认双平台）
+      platform: saved.platform || 'dual',
 
-      contentStyle: saved.contentStyle || 'general',
+      contentStyle: saved.contentStyle || 'glumoo',
 
       // 大纲数据
       outline: saved.outline || {
@@ -204,14 +204,15 @@ export const useGeneratorStore = defineStore('generator', {
      * 设置平台风格
      * @param platform 平台类型：xiaohongshu 或 instagram
      */
-    setPlatform(platform: 'xiaohongshu' | 'instagram') {
+    setPlatform(platform: 'xiaohongshu' | 'instagram' | 'dual') {
       this.platform = platform
+      if (platform === 'dual' && !this.contentStyle.startsWith('glumoo')) this.contentStyle = 'glumoo'
       saveState(this)
     },
 
     restorePublication(outline: {raw: string; context?: Record<string, unknown>}) {
       const platform = outline.context?.platform
-      this.platform = platform === 'instagram' || (!platform && /^\s*<cover>/i.test(outline.raw)) ? 'instagram' : 'xiaohongshu'
+      this.platform = platform === 'dual' ? 'dual' : platform === 'instagram' || (!platform && /^\s*<cover>/i.test(outline.raw)) ? 'instagram' : 'xiaohongshu'
       this.contentStyle = contentStyles.find(s => s.id === outline.context?.style)?.id || 'general'
       saveState(this)
     },
@@ -227,6 +228,8 @@ export const useGeneratorStore = defineStore('generator', {
      * @param pages 解析后的页面数组
      */
     setOutline(raw: string, pages: Page[]) {
+      this.taskId = null
+      this.images = []
       this.outline.raw = raw
       this.outline.pages = pages
       this.stage = 'outline'
@@ -453,8 +456,9 @@ export const useGeneratorStore = defineStore('generator', {
       // 清空用户输入的主题
       this.topic = ''
 
-      // 重置平台为默认的小红书
-      this.platform = 'xiaohongshu'
+      // 重置平台为默认的双平台
+      this.platform = 'dual'
+      if (!this.contentStyle.startsWith('glumoo')) this.contentStyle = 'glumoo'
 
       // 清空大纲数据
       this.outline = {

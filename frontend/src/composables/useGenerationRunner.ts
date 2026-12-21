@@ -22,9 +22,25 @@ export function useGenerationRunner(
       return
     }
 
-    if (await restoreFromHistory()) return
+    const recordId = store.recordId
+    if (await restoreFromHistory()) {
+      if (isUnmounted) return
+      if (store.platform === 'dual' && store.progress.status === 'generating') {
+        redirectTimer.value = window.setTimeout(startGenerationFlow, 5000)
+      }
+      if (store.platform === 'dual' && store.stage === 'result') router.replace('/result')
+      return
+    }
 
+    if (isUnmounted || recordId !== store.recordId) return
+    if (store.platform === 'dual' && (!store.productImages.length || store.taskId)) {
+      store.progress.status = 'error'
+      setError(normalizeApiError('请从历史记录查看进度。未提交的草稿需要回到创作中心重选产品。', '无法恢复素材'))
+      return
+    }
     await ensureRecord()
+    if (isUnmounted) return
+    const active = () => !isUnmounted && (!recordId || store.recordId === recordId)
 
     store.startGeneration()
 
@@ -36,12 +52,14 @@ export function useGenerationRunner(
         console.log('Progress:', event)
       },
       (event) => {
+        if (!active()) return
         console.log('Complete:', event)
         if (event.image_url) {
           store.updateProgress(event.index, 'done', event.image_url)
         }
       },
       (event) => {
+        if (!active()) return
         console.error('Error:', event)
         store.updateProgress(
           event.index,
@@ -51,20 +69,24 @@ export function useGenerationRunner(
         )
       },
       (event) => {
+        if (!active()) return
         console.log('Finish:', event)
         store.finishGeneration(event.task_id)
 
         if (!hasFailedImages.value) {
           redirectTimer.value = window.setTimeout(() => {
             if (!isUnmounted) {
-              router.push('/result')
+              router.replace('/result')
             }
           }, 1000)
         }
       },
       (err) => {
+        if (!active()) return
         console.error('Stream Error:', err)
-        setError(normalizeApiError(err, '图片生成失败'))
+        store.progress.status = 'error'
+        store.images = store.images.filter(img => img.status === 'done')
+        setError(normalizeApiError(err, '生成失败'))
       },
       store.userImages.length > 0 ? store.userImages : undefined,
       store.topic,

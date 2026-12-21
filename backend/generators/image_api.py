@@ -178,11 +178,13 @@ class ImageApiGenerator(ImageGeneratorBase):
                 "quality": self.quality,
                 "format": self.output_format,
             }
+            if self.config.get("reference_field") == "image":
+                data.pop("format", None)
             files = []
             for index, image in enumerate(all_reference_images):
                 compressed = compress_image(image, max_size_kb=1500 if self.quality == "high" else 200)
                 files.append((
-                    "image[]",
+                    self.config.get("reference_field", "image[]"),
                     (
                         f"reference-{index + 1}.{self._image_extension(compressed)}",
                         compressed,

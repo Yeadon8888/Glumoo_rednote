@@ -280,7 +280,12 @@ async function loadRecord(id: string) {
         }
       })
     }
-    router.push('/outline')
+    if (res.record.outline.context?.platform === 'dual' && (res.record.images.task_id || res.record.dual_running)) {
+      store.taskId = res.record.images.task_id
+      router.push(res.record.status === 'completed' ? '/result' : '/generate')
+    } else {
+      router.push('/outline')
+    }
   } else {
     error.value = normalizeApiError(res.error || res.error_message || '打开历史记录失败', '打开历史记录失败')
   }
@@ -292,6 +297,9 @@ async function loadRecord(id: string) {
 async function viewImages(id: string) {
   const res = await getHistory(id)
   if (res.success) {
+    if (res.record?.outline.context?.platform === 'dual' && (res.record.images.task_id || res.record.dual_running)) {
+      return loadRecord(id)
+    }
     viewingRecord.value = res.record
   } else {
     error.value = normalizeApiError(res.error || res.error_message || '查看图片失败', '查看图片失败')

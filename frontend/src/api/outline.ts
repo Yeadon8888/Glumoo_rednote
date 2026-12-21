@@ -8,7 +8,7 @@ import type { NoteReference } from './studio'
 export async function generateOutline(
   topic: string,
   images?: File[],
-  platform: 'xiaohongshu' | 'instagram' = 'xiaohongshu',
+  platform: 'xiaohongshu' | 'instagram' | 'dual' = 'xiaohongshu',
   styleId: ContentStyleId = 'general',
   productImages?: File[],
   researchId?: string,

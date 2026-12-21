@@ -11,10 +11,10 @@
           AI 驱动的 Glumoo 宠物创作助手
         </div>
         <div class="platform-slogan">
-          让传播不再需要门槛，让创作从未如此简单
+          小红书 × Instagram
         </div>
-        <h1 class="page-title">灵感一触即发</h1>
-        <p class="page-subtitle">输入你的创意主题，让 AI 帮你生成爆款标题、正文和封面图</p>
+        <h1 class="page-title">一个主题，两版图文</h1>
+        <p class="page-subtitle">选择产品和风格，确认一次大纲，生成中文笔记与英文轮播。</p>
       </div>
 
       <!-- 主题输入组合框 -->
@@ -33,7 +33,7 @@
     <!-- 版权信息 -->
     <div class="page-footer">
       <div class="footer-tip">
-        专注于小红书宠物内容创作
+        Glumoo 双语图文创作
       </div>
       <div class="footer-copyright">
         © 2025 <a href="#" target="_blank" rel="noopener noreferrer">Glumoo</a> 宠物图文Agent
@@ -67,6 +67,7 @@ import ErrorCard from '../components/common/ErrorCard.vue'
 
 const router = useRouter()
 const store = useGeneratorStore()
+if (store.stage === 'input' && !store.topic) store.setPlatform('dual')
 
 // 状态
 const topic = ref('')
@@ -116,8 +117,8 @@ function handleLayoutMimicChange(enabled: boolean) {
  * 处理平台风格变化
  */
 function handlePlatformChange(platform: string) {
-  store.setPlatform(platform as 'xiaohongshu' | 'instagram')
-  console.log('平台风格切换为:', platform === 'xiaohongshu' ? '小红书' : 'Instagram')
+  store.setPlatform(platform as 'xiaohongshu' | 'instagram' | 'dual')
+
 }
 
 /**
@@ -191,6 +192,10 @@ async function handleGenerate() {
         store.setRecordId(null)
       }
 
+      if (store.platform === 'dual' && !store.recordId) {
+        error.value = normalizeApiError('请检查网络后重试，双语稿需要保存至同一条记录。', '大纲保存失败')
+        return
+      }
       // 保存用户上传的图片到 store
       if (imageFiles.length > 0) {
         store.userImages = imageFiles
@@ -246,7 +251,7 @@ async function handleGenerate() {
 .brand-pill {
   display: inline-block;
   padding: 6px 16px;
-  background: rgba(255, 36, 66, 0.08);
+  background: #edf4ff;
   color: var(--primary);
   border-radius: 100px;
   font-size: 13px;

@@ -109,6 +109,7 @@ class HistoryService:
     def _summary(record):
         return {**{key: record.get(key) for key in
                    ("id", "title", "created_at", "updated_at", "status", "thumbnail")},
+                "platform": ((record.get("outline") or {}).get("context") or {}).get("platform"),
                 "page_count": len((record.get("outline") or {}).get("pages") or []),
                 "task_id": (record.get("images") or {}).get("task_id")}
 

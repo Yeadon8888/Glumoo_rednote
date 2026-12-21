@@ -4,7 +4,9 @@
       <div>
         <h1 class="page-title">生成结果</h1>
         <p class="page-subtitle">
-          <span v-if="isGenerating">正在生成第 {{ store.progress.current + 1 }} / {{ store.progress.total }} 页</span>
+          <span v-if="error">生成已暂停</span>
+          <span v-else-if="isGenerating && store.platform === 'dual'">{{ store.progress.current === 0 ? '正在准备中英文稿与第一张底图…' : '双语排版已完成 ' + store.progress.current + ' / 7 页' }}</span>
+          <span v-else-if="isGenerating">正在生成第 {{ store.progress.current + 1 }} / {{ store.progress.total }} 页</span>
           <span v-else-if="hasFailedImages">{{ failedCount }} 张图片生成失败，可点击重试</span>
           <span v-else>全部 {{ store.progress.total }} 张图片生成完成</span>
         </p>
@@ -18,7 +20,9 @@
         >
           {{ isRetrying ? '补全中...' : '一键补全失败图片' }}
         </button>
-        <button class="btn" @click="router.push('/outline')" style="border:1px solid var(--border-color)">
+        <button v-if="store.platform === 'dual' && store.stage === 'result' && !hasFailedImages && !error"
+          class="btn btn-primary" @click="router.replace('/result')">查看两版图文</button>
+        <button v-if="store.platform !== 'dual' || (!isGenerating && !store.taskId)" class="btn" @click="router.push('/outline')" style="border:1px solid var(--border-color)">
           返回大纲
         </button>
       </div>
@@ -47,7 +51,7 @@
           <div v-if="image.url && image.status === 'done'" class="image-preview">
             <img :src="image.url" :alt="`第 ${image.index + 1} 页`" />
             <!-- 重新生成按钮（悬停显示） -->
-            <div class="image-overlay">
+            <div v-if="store.platform !== 'dual' || (image.index === 0 && !isGenerating && hasFailedImages)" class="image-overlay">
               <button
                 class="overlay-btn"
                 @click="regenerateImage(image.index)"
@@ -56,7 +60,7 @@
                   <path d="M23 4v6h-6"></path>
                   <path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"></path>
                 </svg>
-                重新生成
+                {{ store.platform === 'dual' ? '重做封面底图' : '重新生成' }}
               </button>
             </div>
           </div>

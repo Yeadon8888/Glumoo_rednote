@@ -19,7 +19,7 @@
         <button class="overlay-btn" @click.stop="$emit('preview', record.id)">
           预览
         </button>
-        <button class="overlay-btn primary" @click.stop="$emit('edit', record.id)">
+        <button v-if="record.platform !== 'dual' || !record.task_id" class="overlay-btn primary" @click.stop="$emit('edit', record.id)">
           编辑
         </button>
       </div>
@@ -34,7 +34,7 @@
     <div class="card-footer">
       <div class="card-title" :title="record.title">{{ record.title }}</div>
       <div class="card-meta">
-        <span>{{ record.page_count }}P</span>
+        <span>{{ record.platform === 'dual' ? '双平台 · 2 × 7' : record.page_count + 'P' }}</span>
         <span class="dot">·</span>
         <span>{{ formattedDate }}</span>
 
@@ -67,6 +67,7 @@ interface GalleryRecord {
   title: string
   status: string
   page_count: number
+  platform?: string
   updated_at: string
   missing_cover?: boolean
   thumbnail?: string | null
@@ -92,7 +93,8 @@ const statusText = computed(() => {
   const map: Record<string, string> = {
     draft: '草稿',
     completed: '已完成',
-    generating: '生成中'
+    generating: '生成中',
+    partial: '部分完成'
   }
   return map[props.record.status] || props.record.status
 })

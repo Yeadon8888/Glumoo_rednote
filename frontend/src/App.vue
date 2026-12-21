@@ -3,7 +3,7 @@
     <!-- 侧边栏 Sidebar -->
     <aside class="layout-sidebar">
       <div class="logo-area">
-        <img src="/logo-banner.png" alt="Glumoo - 小红书宠物图文Agent" class="logo-icon" />
+        <img src="/logo-banner.png" alt="Glumoo - 双语图文创作" class="logo-icon" />
       </div>
       
       <nav class="nav-menu">
@@ -40,7 +40,7 @@
         <footer v-if="route.path !== '/'" class="global-footer">
           <div class="footer-content">
             <div class="footer-tip">
-              专注于小红书宠物内容创作
+              小红书与 Instagram 图文创作
             </div>
             <div class="footer-text">
               © 2025 <a href="#" target="_blank" rel="noopener noreferrer">Glumoo</a> 宠物图文Agent

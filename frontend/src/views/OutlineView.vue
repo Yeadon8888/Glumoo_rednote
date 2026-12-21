@@ -4,7 +4,7 @@
       <div>
         <h1 class="page-title">编辑大纲</h1>
         <p class="page-subtitle">
-          调整页面顺序，修改文案，打造完美内容
+          {{ dual ? '核对六页中文短句和封面。确认后生成两版文案和图片，生图使用 TokensFactory gpt-image-2。' : '调整页面顺序，修改文案' }}
           <span v-if="isSaving" class="save-indicator saving">保存中...</span>
           <span v-else class="save-indicator saved">已保存</span>
         </p>
@@ -13,19 +13,20 @@
         <button class="btn btn-secondary" @click="goBack" style="background: white; border: 1px solid var(--border-color);">
           上一步
         </button>
-        <button class="btn btn-primary" @click="startGeneration">
+        <button class="btn btn-primary" :disabled="isSaving || starting" @click="startGeneration">
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="margin-right: 6px;"><path d="M20.24 12.24a6 6 0 0 0-8.49-8.49L5 10.5V19h8.5z"></path><line x1="16" y1="8" x2="2" y2="22"></line><line x1="17.5" y1="15" x2="9" y2="15"></line></svg>
-          开始生成图片
+          {{ dual ? '生成双平台图文' : '开始生成图片' }}
         </button>
       </div>
     </div>
 
+    <p v-if="saveError" role="alert">{{saveError}}</p>
     <div class="outline-grid">
       <div 
         v-for="(page, idx) in store.outline.pages" 
         :key="page.index"
         class="card outline-card"
-        :draggable="true"
+        :draggable="!dual || page.type !== 'cover'"
         @dragstart="onDragStart($event, idx)"
         @dragover.prevent="onDragOver($event, idx)"
         @drop="onDrop($event, idx)"
@@ -42,13 +43,14 @@
             <div class="drag-handle" title="拖拽排序">
                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#999" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="12" r="1"></circle><circle cx="9" cy="5" r="1"></circle><circle cx="9" cy="19" r="1"></circle><circle cx="15" cy="12" r="1"></circle><circle cx="15" cy="5" r="1"></circle><circle cx="15" cy="19" r="1"></circle></svg>
             </div>
-            <button class="icon-btn" @click="deletePage(idx)" title="删除此页">
+            <button v-if="!dual" class="icon-btn" @click="deletePage(idx)" title="删除此页">
                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>
             </button>
           </div>
         </div>
 
         <textarea
+          :readonly="starting"
           v-model="page.content"
           class="textarea-paper"
           placeholder="在此输入文案..."
@@ -59,7 +61,7 @@
       </div>
 
       <!-- 添加按钮卡片 -->
-      <div class="card add-card-dashed" @click="addPage('content')">
+      <div v-if="!dual" class="card add-card-dashed" @click="addPage('content')">
         <div class="add-content">
           <div class="add-icon">+</div>
           <span>添加页面</span>
@@ -79,6 +81,7 @@ import { updateHistory, createHistory } from '../api'
 
 const router = useRouter()
 const store = useGeneratorStore()
+const dual = store.platform === 'dual'
 
 const dragOverIndex = ref<number | null>(null)
 const draggedIndex = ref<number | null>(null)
@@ -110,6 +113,7 @@ const onDragOver = (_e: DragEvent, index: number) => {
 
 const onDrop = (_e: DragEvent, index: number) => {
   dragOverIndex.value = null
+  if (dual && index === 6) return
   if (draggedIndex.value !== null && draggedIndex.value !== index) {
     store.movePage(draggedIndex.value, index)
   }
@@ -134,12 +138,20 @@ const goBack = () => {
   router.back()
 }
 
+const starting = ref(false)
+const saveError = ref('')
 const startGeneration = async () => {
+  if (starting.value) return
+  starting.value = true
   // 如果有待保存的内容，先强制保存
   if (saveTimer !== null) {
     clearTimeout(saveTimer)
     saveTimer = null
-    await autoSaveOutline()
+  }
+  await autoSaveOutline()
+  if (dual && (saveError.value || !store.recordId)) {
+    starting.value = false
+    return
   }
   router.push('/generate')
 }
@@ -188,6 +200,7 @@ const autoSaveOutline = async () => {
 
   try {
     isSaving.value = true
+    saveError.value = ''
 
     // 调用更新历史记录 API
     const recordId = store.recordId
@@ -201,11 +214,13 @@ const autoSaveOutline = async () => {
     })
 
     if (!result.success) {
+      saveError.value = '大纲未保存，请重试。'
       console.error('自动保存失败:', result.error)
     } else {
       console.log('大纲已自动保存')
     }
   } catch (error) {
+    saveError.value = '大纲未保存，请重试。'
     console.error('自动保存出错:', error)
   } finally {
     isSaving.value = false
@@ -291,6 +306,8 @@ watch(
 </script>
 
 <style scoped>
+.page-header {flex-wrap:wrap;gap:12px}
+.page-subtitle {max-width:620px;line-height:1.65}
 /* 保存状态指示器 */
 .save-indicator {
   margin-left: 12px;

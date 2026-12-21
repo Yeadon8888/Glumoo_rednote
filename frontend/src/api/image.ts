@@ -90,7 +90,7 @@ export async function generateImagesPost(
   recordId?: string | null,
   force: boolean = false,
   layoutMimicMode: boolean = false,
-  platform: 'xiaohongshu' | 'instagram' = 'xiaohongshu',
+  platform: 'xiaohongshu' | 'instagram' | 'dual' = 'xiaohongshu',
   styleId: ContentStyleId = 'general',
   productImages?: File[]
 ) {
@@ -128,6 +128,7 @@ export async function generateImagesPost(
     }
 
     await readSseResponse(response, {
+      interrupted: () => onStreamError(new Error('图片任务中断，请从历史记录查看已完成页面。')),
       progress: onProgress,
       complete: onComplete,
       error: onError,

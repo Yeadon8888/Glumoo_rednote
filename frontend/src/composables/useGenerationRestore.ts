@@ -10,7 +10,8 @@ export function useGenerationRestore() {
   const store = useGeneratorStore()
 
   function hasGeneratedImages(record: HistoryDetail): boolean {
-    return !!record.images?.task_id && (record.images.generated || []).some(Boolean)
+    return !!record.dual_running || (!!record.images?.task_id &&
+      (record.outline.context?.platform === 'dual' || (record.images.generated || []).some(Boolean)))
   }
 
   function hydrateFromHistory(record: HistoryDetail) {
@@ -32,13 +33,13 @@ export function useGenerationRestore() {
       return {
         index: page.index,
         url: filename && taskId ? getImageUrl(taskId, filename) : '',
-        status: filename ? 'done' : 'error',
+        status: filename ? 'done' : record.dual_running ? 'generating' : 'error',
         retryable: !filename
       }
     })
     store.progress.total = pages.length
     store.progress.current = doneCount
-    store.progress.status = doneCount >= pages.length ? 'done' : 'error'
+    store.progress.status = doneCount >= pages.length ? 'done' : record.dual_running ? 'generating' : 'error'
     store.stage = doneCount >= pages.length ? 'result' : 'generating'
   }
 
@@ -46,7 +47,7 @@ export function useGenerationRestore() {
     if (!store.recordId) return false
 
     const res = await getHistory(store.recordId)
-    if (!res.success || !res.record) return false
+    if (!res.success || !res.record || store.recordId !== res.record.id) return false
 
     if (!hasGeneratedImages(res.record)) return false
 

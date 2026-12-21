@@ -38,16 +38,18 @@ providers:
     base_url: https://tokensfactory.cc/v1
     endpoint_type: /v1/images/generations
     edit_endpoint: /v1/images/edits
-    model: gpt-image-2-plus
+    model: gpt-image-2
+    reference_field: image
+    portrait_size: 1536x2048
     default_aspect_ratio: "3:4"
     image_size: 2048x2048
     output_size: 1536x2048
-    quality: low
+    quality: high
     response_format: url
     output_format: png
     high_concurrency: true
     max_concurrent: 5
     min_free_storage_mb: 96
     orphan_grace_seconds: 600
-    create_retry_count: 4
+    create_retry_count: 0
     create_retry_base_delay: 12

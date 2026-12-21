@@ -21,7 +21,7 @@ from pathlib import Path
 from PIL import Image, ImageOps
 from flask import Blueprint, request, jsonify, Response, send_file
 from backend.errors import ensure_app_error
-from backend.services.image import get_image_service
+from backend.services.image import get_image_service, dual_service
 from .utils import (
     api_error_response,
     log_request,
@@ -152,7 +152,30 @@ def create_image_blueprint():
                     return api_error_response(validation_error("大纲产品范围与所选产品不一致", conflict), context={"endpoint": "/api/generate"})
 
             logger.info(f"🖼️  开始图片生成任务: {task_id}, 共 {len(pages)} 页")
-            image_service = get_image_service()
+            lock = None
+            if platform == "dual":
+                from backend.services.dual import prepare_job, stream_job
+                from filelock import FileLock, Timeout
+                try:
+                    record_id = str(uuid.UUID(str(record_id)))
+                    task_id = "task_dual_" + record_id
+                    image_service = dual_service(task_id)
+                    lock = FileLock(str(Path(image_service.history_root_dir) / f".{task_id}.lock"),
+                                    thread_local=False)
+                    lock.acquire(timeout=0)
+                    prepare_job(image_service.history_service, record_id, pages, product_names, style_id)
+                    force = False
+                except Timeout:
+                    return api_error_response("该套装正在生成，请稍后从历史记录查看。", status=409)
+                except Exception as exc:
+                    if lock:
+                        lock.release()
+                    if isinstance(exc, ValueError):
+                        return api_error_response(validation_error(str(exc)))
+                    logger.warning("双语稿准备失败: %s", type(exc).__name__)
+                    return api_error_response("双语稿生成失败，请返回大纲重试。尚未提交图片。", status=502)
+            else:
+                image_service = get_image_service()
 
             def generate():
                 """SSE 事件生成器"""
@@ -184,7 +207,7 @@ def create_image_blueprint():
                     yield f"data: {json.dumps(event_data, ensure_ascii=False)}\n\n"
 
             return Response(
-                generate(),
+                stream_job(generate, lock) if lock else generate(),
                 mimetype='text/event-stream',
                 headers={
                     'Cache-Control': 'no-cache',
@@ -225,10 +248,10 @@ def create_image_blueprint():
             thumbnail = request.args.get('thumbnail', 'true').lower() == 'true'
 
             # 构建 history 目录路径
-            history_root = os.path.join(
-                os.path.dirname(os.path.dirname(os.path.dirname(__file__))),
-                "history"
-            )
+            from backend.services.history import get_history_service
+            history_root = get_history_service().history_dir
+            if request.args.get("platform") == "instagram":
+                task_id = os.path.join(task_id, "instagram")
 
             if thumbnail:
                 # 尝试返回缩略图
@@ -291,7 +314,7 @@ def create_image_blueprint():
                 )
 
             logger.info(f"🔄 重试生成图片: task={task_id}, page={page.get('index')}")
-            image_service = get_image_service()
+            image_service = dual_service(task_id) if str(task_id).startswith("task_dual_") else get_image_service()
             result = image_service.retry_single_image(
                 task_id,
                 page,
@@ -347,7 +370,7 @@ def create_image_blueprint():
                 )
 
             logger.info(f"🔄 批量重试失败图片: task={task_id}, 共 {len(pages)} 页")
-            image_service = get_image_service()
+            image_service = dual_service(task_id) if str(task_id).startswith("task_dual_") else get_image_service()
 
             def generate():
                 """SSE 事件生成器"""
@@ -418,7 +441,7 @@ def create_image_blueprint():
                 )
 
             logger.info(f"🔄 重新生成图片: task={task_id}, page={page.get('index')}")
-            image_service = get_image_service()
+            image_service = dual_service(task_id) if str(task_id).startswith("task_dual_") else get_image_service()
             result = image_service.regenerate_image(
                 task_id, page, use_reference,
                 full_outline=full_outline,
@@ -460,7 +483,7 @@ def create_image_blueprint():
           - has_cover: 是否有封面图
         """
         try:
-            image_service = get_image_service()
+            image_service = dual_service(task_id) if task_id.startswith("task_dual_") else get_image_service()
             state = image_service.get_task_state(task_id)
 
             if state is None:
