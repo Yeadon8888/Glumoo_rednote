@@ -86,6 +86,8 @@ def test_negative_instructions_do_not_promote_feeding(topic):
     assert all("喂食" not in cues(p["reason"]) for p in picks)
     assert all("狗" in p["match"] for p in picks)
     assert "梳毛" in picks[0]["match"]
+    assert sum("金毛" in p["match"] for p in picks) >= 2
+    assert all(not p["id"].startswith("053e530eb5c99173") for p in picks)
 
 
 def test_keep_explicit_subject_across_negative_clauses():

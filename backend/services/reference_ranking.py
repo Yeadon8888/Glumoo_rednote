@@ -7,7 +7,8 @@ from functools import lru_cache
 # Shared vocabulary for the Chinese photo annotations and bilingual campaign briefs.
 CUES = {
     "猫": "猫|喵|布偶|美短|英短|暹罗|狸花|缅因|加菲|cat|cats|kitten|kittens|feline",
-    "狗": "狗|犬|汪|金毛|柯基|柴犬|泰迪|贵宾|边牧|比熊|博美|拉布拉多|哈士奇|萨摩耶|dog|dogs|puppy|puppies|canine|retriever|corgi",
+    "狗": "狗|犬|汪|金毛|柯基|柴犬|泰迪|贵宾|边牧|比熊|博美|拉布拉多|哈士奇|萨摩耶|dog|dogs|puppy|puppies|canine|retriever|retrievers|corgi",
+    "金毛": "金毛|golden retriever|golden retrievers",
     "窗光": "窗|晨光|日光|window|sunlight|daylight",
     "居家": "家人|家庭|家居|家中|居家|室内|卧室|沙发|起居室|客厅|厨房|床边|home|indoor|sofa|kitchen",
     "人宠互动": "主人|互动|家人|怀里|女子|抚摸|伸手|环抱|陪伴|owner|family|cuddle",
