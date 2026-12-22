@@ -29,6 +29,15 @@ def _font(size: int, bold: bool = False) -> ImageFont.FreeTypeFont | ImageFont.I
     return ImageFont.load_default()
 
 
+def photography_brief(page_content: str) -> str:
+    """Keep the approved caption out of the shared, language-neutral photograph."""
+    content = re.sub(
+        r"(?m)[ \t*#·-]*(?:上图短句|正文短句|页面短句)(?:\*\*)?[ \t]*[：:][ \t]*(?:\r?\n[ \t]*)?[^\r\n]*",
+        "", page_content,
+    )
+    return re.sub(r"(?:短句|字幕|文案|文字)区(?:域)?", "干净留白", content).strip()
+
+
 def extract_overlay_text(page_content: str, fallback: str = "把日常照护，做得更有依据", platform: str = "xiaohongshu") -> str:
     """Extract the approved per-page sentence without exposing internal planning fields."""
     match = re.search(r"(?:上图短句|正文短句|页面短句)(?:\*\*)?[ \t]*[：:][ \t]*([^\n]+)", page_content or "")

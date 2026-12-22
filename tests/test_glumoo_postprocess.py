@@ -61,3 +61,14 @@ def test_cover_uses_clear_side_and_preserves_unlettered_pixels(tmp_path):
     Image.new("RGB", DELIVERY_SIZE, "#172033").save(source)
     with pytest.raises(ValueError, match="留白"):
         render_cover(source, cover, "散步前", "Glumoo 跃力")
+
+
+@pytest.mark.parametrize("caption", [
+    "上图短句：用完合好盖再回到它身边",
+    "**页面短句**: Put the lid back on.",
+    "正文短句：\n  先停一下",
+])
+def test_shared_photograph_never_includes_overlay_copy(caption):
+    from backend.services.glumoo_postprocess import photography_brief
+    page = f"窗光，底部留出短句区。\n{caption}\n保留蓝罐包装文字。"
+    assert photography_brief(page).splitlines() == ["窗光，底部留出干净留白。", "", "保留蓝罐包装文字。"]

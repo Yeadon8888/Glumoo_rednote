@@ -75,6 +75,8 @@ def test_dual_flow(client, tmp_path, monkeypatch):
         assert call.args[0] == "https://direct-api.cangyuansuanli.cn/v1/images/edits"
         assert call.kwargs["data"]["model"] == "gpt-image-2.6-sunburst-2k"
         assert [f[0] for f in call.kwargs["files"]] == ["image[]", "image[]"]
+        assert "一起去散步吧" not in call.kwargs["data"]["prompt"]
+        assert "上图短句" not in call.kwargs["data"]["prompt"]
         assert call.kwargs["data"]["async"] == "true"
         assert call.kwargs["data"]["size"] == "3:4"
     client.post("/api/generate", json=request, buffered=True)

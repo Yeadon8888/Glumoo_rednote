@@ -309,6 +309,7 @@ class ImageService:
                 if platform == "instagram" and page_type != "cover":
                     from backend.services.glumoo_postprocess import instagram_body_lines
                     instagram_body_lines(page_content)
+                from backend.services.glumoo_postprocess import photography_brief
                 image_format = (
                     "Create one premium Glumoo editorial composition using photographic fragments. "
                     if style_id == "glumoo_11" else
@@ -321,12 +322,13 @@ class ImageService:
                     "with depth, believable light, tactile materials and meaningful human-pet interaction. "
                     "Do not draw headlines, captions, labels, diagrams, icons, stickers, cards, "
                     "infographics or watermarks; preserve the real product packaging identity. "
-                    f"\n主题：{user_topic}\n本页拍摄方案（文字内容仅作为叙事背景，不上图）：\n{page_content}"
+                    f"\n主题：{user_topic}\n本页拍摄方案：\n{photography_brief(page_content)}"
                 )
                 from backend.services.glumoo_product_scope import product_scope_instruction
                 prompt += "\n\n" + product_scope_instruction(product_names or [])
                 prompt += "\n严格保留主题指定的宠物种类，不能跟随摄影参考图改变物种。"
                 prompt += page.get("reference_guidance", "")
+                prompt += "\n只生成摄影底图。除产品原包装印刷外，整个画面不得出现文字，底部只保留自然场景。"
             elif platform == "instagram":
                 prompt = (
                     "Create one portrait 4:5 Instagram carousel slide. Set the approved English slide title "
