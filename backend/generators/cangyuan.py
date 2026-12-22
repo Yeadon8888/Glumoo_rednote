@@ -49,7 +49,7 @@ def _record(path, job_id, status):
 
 
 def generate(client, prompt, aspect, model, references, job_dir, trace):
-    if client.base_url != BASE or model != "gpt-image-2-2k":
+    if client.base_url != BASE or model != "gpt-image-2.6-sunburst-2k":
         raise ValueError("请检查沧元图片服务配置")
     if len(references) > 16:
         raise ValueError("沧元生图最多支持 16 张参考图，请减少参考图或产品图。")

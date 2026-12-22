@@ -306,8 +306,10 @@ def _load_provider_config(provider_type: str, provider_name: str, config: dict) 
 
                 # A stored credential must stay bound to its configured endpoint.
                 config['base_url'] = saved.get('base_url')
-                if provider_type == 'image_api':
+                if provider_type == 'image_api' or saved.get('endpoint_type'):
                     config['endpoint_type'] = saved.get('endpoint_type')
+                if saved.get('api_key_env') == 'CANGYUAN_TEXT_API_KEY':
+                    config['model'] = saved['model']
                 if not config['model']:
                     config['model'] = saved.get('model')
                 if not config.get('endpoint_type') and saved.get('endpoint_type'):

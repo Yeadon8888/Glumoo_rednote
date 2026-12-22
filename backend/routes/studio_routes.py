@@ -7,6 +7,7 @@ from pathlib import Path
 import requests
 from flask import Blueprint, Response, jsonify, request, send_file
 from backend.config import Config
+from backend.utils.provider_config import resolve_api_key
 from backend.services.history import get_history_service
 from backend.services.studio import database, review_record, save_settings, setting
 from backend.services.tikhub import import_note, research
@@ -14,21 +15,32 @@ from backend.services.tikhub import import_note, research
 studio = Blueprint("studio", __name__, url_prefix="/studio")
 
 
-def image_models():
-    provider = Config.get_image_provider_config()
+def _model_ids(provider):
     base = provider["base_url"].rstrip("/").removesuffix("/v1")
     r = requests.get(base + "/v1/models", headers={"Authorization": "Bearer " + provider["api_key"]},
                      timeout=(5,15), allow_redirects=False)
     r.raise_for_status()
-    return [m["id"] for m in r.json()["data"] if re.fullmatch(r"gpt-image-[\w.-]+", m.get("id", ""))]
+    return [m["id"] for m in r.json()["data"] if isinstance(m, dict) and isinstance(m.get("id"), str)]
+
+
+def image_models():
+    return [name for name in _model_ids(Config.get_image_provider_config())
+            if re.fullmatch(r"gpt-image-[\w.-]+", name)]
 
 
 @studio.get("/models")
 def models():
     try:
+        if request.args.get("kind") == "text":
+            cfg = Config.load_text_providers_config()
+            if cfg.get("active_provider") != "cangyuan_text":
+                return jsonify(error="当前没有启用沧元文案服务"), 400
+            provider = resolve_api_key(cfg["providers"]["cangyuan_text"])
+            model = provider["model"]
+            return jsonify(models=[model] if model in _model_ids(provider) else [])
         return jsonify(models=image_models())
     except (ValueError, KeyError, requests.RequestException):
-        return jsonify(error="无法读取图片模型目录，请检查图片服务连接"), 502
+        return jsonify(error="无法读取模型目录，请检查服务连接"), 502
 
 
 @studio.route("/settings", methods=["GET", "PUT"])
@@ -58,7 +70,9 @@ def settings():
                 return jsonify(error="密钥格式无效"), 400
             values["tikhub_key"] = key.strip()
         save_settings(values)
-    return jsonify(tikhub_configured=bool(setting("tikhub_key") or os.getenv("TIKHUB_API_KEY")),
+    text = Config.load_text_providers_config()
+    text_model = text.get("providers", {}).get("cangyuan_text", {}).get("model") if text.get("active_provider") == "cangyuan_text" else None
+    return jsonify(text_model=text_model, tikhub_configured=bool(setting("tikhub_key") or os.getenv("TIKHUB_API_KEY")),
                    image_provider=active, fixed_model=fixed,
                    models=[config["model"]] if fixed else setting("cpa_models", config.get("model_order", [])))
 

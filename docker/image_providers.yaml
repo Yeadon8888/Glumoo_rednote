@@ -7,11 +7,11 @@ providers:
     base_url: https://direct-api.cangyuansuanli.cn/v1
     endpoint_type: /v1/images/generations
     edit_endpoint: /v1/images/edits
-    model: gpt-image-2-2k
+    model: gpt-image-2.6-sunburst-2k
     cangyuan_async: true
     default_aspect_ratio: "3:4"
     output_size: 1536x2048
-    quality: 2k
+    quality: high
     high_concurrency: true
     max_concurrent: 5
     min_free_storage_mb: 96

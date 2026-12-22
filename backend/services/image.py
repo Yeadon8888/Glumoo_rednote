@@ -1512,9 +1512,9 @@ def dual_service(task_id):
             instance = ImageService("cangyuan_gpt_image")
             instance.history_root_dir = instance.history_service.history_dir
             config = instance.provider_config
-            if (config.get("model") != "gpt-image-2-2k" or config.get("model_order")
+            if (config.get("model") != "gpt-image-2.6-sunburst-2k" or config.get("model_order")
                     or config.get("base_url") != "https://direct-api.cangyuansuanli.cn/v1"):
-                raise ValueError("请检查双平台 沧元 gpt-image-2-2k 配置。")
+                raise ValueError("请检查双平台 沧元 gpt-image-2.6-sunburst-2k 配置。")
             _dual_instance = instance
         folder = Path(_dual_instance._get_task_dir(task_id))
         if task_id not in _dual_instance._task_states and (folder / "inputs/job.json").is_file():

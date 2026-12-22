@@ -1,29 +1,11 @@
-# 文本生成服务配置
-#
-# 部署说明：
-# 1. 本地 Docker: 挂载包含 API Key 的 text_providers.yaml 文件
-# 2. Railway 等云平台: 设置环境变量 CPA_API_KEY
-# 3. Web 界面: 在"系统设置"页面配置 API Key
-#
-active_provider: cpa
-
+# 小红书、Instagram、双语文案和看图大纲共用沧元 GPT 分组。
+active_provider: cangyuan_text
 providers:
-  # CPA OpenAI-compatible multimodal text API
-  cpa:
+  cangyuan_text:
     type: openai_compatible
-    api_key_env: CPA_API_KEY
-    base_url: https://cliproxyapi-production-2dde.up.railway.app/v1
+    api_key_env: CANGYUAN_TEXT_API_KEY
+    base_url: https://direct-api.cangyuansuanli.cn/v1
     endpoint_type: /v1/chat/completions
-    model: gpt-5.6-sol
-    temperature: 0.7
-    max_output_tokens: 8000
-
-  # TokensFactory OpenAI-compatible text API
-  tokensfactory:
-    type: openai_compatible
-    api_key_env: TOKENSFACTORY_API_KEY
-    base_url: https://tokensfactory.cc/v1
-    endpoint_type: /v1/chat/completions
-    model: gemini-3.5-flash
+    model: gpt-6.2-sol
     temperature: 0.7
     max_output_tokens: 8000

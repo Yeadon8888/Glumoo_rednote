@@ -37,14 +37,14 @@ def test_only_cangyuan_image_key_is_accepted(deployment, monkeypatch):
 
 def test_studio_reports_actual_image_model(client, deployment, monkeypatch):
     fake = Mock(status_code=200)
-    fake.json.return_value = {"data": [{"id": "gpt-image-2-2k"}, {"id": "other"}]}
+    fake.json.return_value = {"data": [{"id": "gpt-image-2.6-sunburst-2k"}, {"id": "other"}]}
     get = Mock(return_value=fake)
     monkeypatch.setattr(requests, "get", get)
-    assert client.get("/api/studio/models").json["models"] == ["gpt-image-2-2k"]
+    assert client.get("/api/studio/models").json["models"] == ["gpt-image-2.6-sunburst-2k"]
     assert get.call_args.args[0] == "https://direct-api.cangyuansuanli.cn/v1/models"
     assert get.call_args.kwargs["headers"]["Authorization"] == "Bearer offline"
     settings = client.get("/api/studio/settings").json
-    assert settings["fixed_model"] and settings["models"] == ["gpt-image-2-2k"]
+    assert settings["fixed_model"] and settings["models"] == ["gpt-image-2.6-sunburst-2k"]
     assert client.put("/api/studio/settings", json={"models": ["gpt-image-2"]}).status_code == 400
 
 
@@ -72,10 +72,10 @@ def test_single_page_resumes_without_another_submission(deployment, tmp_path, mo
     assert service._generate_single_image(page, "task_single")[1]
     assert post.call_count == 1
     assert post.call_args.kwargs["json"]["async"] is True
-    assert post.call_args.kwargs["json"]["quality"] == "2k"
+    assert post.call_args.kwargs["json"]["quality"] == "high"
     assert get.call_args.args[0].endswith("/v1/images/generations/job-1")
     receipt = json.loads((tmp_path/"task_single/0.model.json").read_text())
-    assert receipt["upstream_task_id"] == "job-1" and receipt["model"] == "gpt-image-2-2k"
+    assert receipt["upstream_task_id"] == "job-1" and receipt["model"] == "gpt-image-2.6-sunburst-2k"
 
 
 def test_image_download_does_not_forward_key_to_another_host(deployment, monkeypatch):

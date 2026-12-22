@@ -97,7 +97,7 @@ def test_outline_quota_failure_returns_payment_required(client, monkeypatch):
     assert response.status_code == 402
     assert response.get_json() == {
         "success": False,
-        "error": "TokensFactory 账户余额不足，请充值后重试。",
+        "error": "文案服务额度不足，请检查账户余额和密钥限额。",
         "error_code": "insufficient_user_quota",
     }
 
@@ -116,6 +116,6 @@ def test_content_quota_failure_returns_payment_required(client, monkeypatch):
     assert response.status_code == 402
     assert response.get_json() == {
         "success": False,
-        "error": "TokensFactory 账户余额不足，请充值后重试。",
+        "error": "文案服务额度不足，请检查账户余额和密钥限额。",
         "error_code": "insufficient_user_quota",
     }

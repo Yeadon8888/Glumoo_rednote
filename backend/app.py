@@ -5,6 +5,7 @@ from pathlib import Path
 from flask import Flask, send_from_directory
 from flask_cors import CORS
 from backend.config import Config
+from backend.utils.provider_config import resolve_api_key
 from backend.auth import register_site_auth
 from backend.routes import register_routes
 
@@ -122,7 +123,7 @@ def _validate_config_on_startup(logger):
             if active in text_config.get('providers', {}):
                 provider = text_config['providers'][active]
                 # 检查配置文件或环境变量
-                env_api_key = os.getenv('GOOGLE_API_KEY') or os.getenv('GEMINI_API_KEY')
+                env_api_key = not provider.get('api_key') and resolve_api_key(provider).get('api_key')
                 if not provider.get('api_key') and not env_api_key:
                     logger.warning(f"⚠️  文本服务商 [{active}] 未配置 API Key")
                 else:
@@ -149,7 +150,7 @@ def _validate_config_on_startup(logger):
             if active in image_config.get('providers', {}):
                 provider = image_config['providers'][active]
                 # 检查配置文件或环境变量
-                env_api_key = os.getenv('GOOGLE_API_KEY') or os.getenv('GEMINI_API_KEY')
+                env_api_key = not provider.get('api_key') and resolve_api_key(provider).get('api_key')
                 if not provider.get('api_key') and not env_api_key:
                     logger.warning(f"⚠️  图片服务商 [{active}] 未配置 API Key")
                 else:

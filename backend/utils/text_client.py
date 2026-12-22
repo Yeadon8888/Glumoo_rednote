@@ -170,6 +170,7 @@ class TextChatClient:
             self.chat_endpoint,
             json=payload,
             headers=headers,
+            allow_redirects=False,
             timeout=300  # 5分钟超时
         )
 
@@ -187,13 +188,13 @@ class TextChatClient:
             except (ValueError, AttributeError):
                 pass
 
-            quota_markers = ("额度不足", "余额不足", "insufficient_user_quota")
+            quota_markers = ("额度不足", "余额不足", "insufficient_user_quota", "insufficient_quota", "quota_exceeded")
             quota_text = f"{provider_code or ''} {provider_message} {error_detail}".lower()
             if provider_code == "insufficient_user_quota" or any(
                 marker.lower() in quota_text for marker in quota_markers
             ):
                 raise ProviderAPIError(
-                    "TokensFactory 账户余额不足，请充值后重试。",
+                    "文案服务额度不足，请检查账户余额和密钥限额。",
                     status_code=status_code,
                     code="insufficient_user_quota",
                 )
@@ -256,7 +257,6 @@ class TextChatClient:
             else:
                 raise Exception(
                     f"❌ API 请求失败 (状态码: {status_code})\n\n"
-                    f"【原始错误】\n{error_detail}\n\n"
                     f"【请求地址】{self.chat_endpoint}\n"
                     f"【模型】{model}\n\n"
                     "【通用解决方案】\n"
@@ -269,11 +269,20 @@ class TextChatClient:
 
         # 提取生成的文本
         if "choices" in result and len(result["choices"]) > 0:
-            return result["choices"][0]["message"]["content"]
+            choice = result["choices"][0]
+            if choice.get("finish_reason") == "length":
+                raise ValueError("文案输出过长，已被截断。请缩短输入后重试。")
+            content = choice.get("message", {}).get("content")
+            if isinstance(content, list):
+                content = "".join(part["text"] for part in content
+                                  if isinstance(part, dict) and isinstance(part.get("text"), str)
+                                  and part.get("type") in {"text", "output_text"})
+            if not isinstance(content, str) or not content.strip():
+                raise ValueError("文案模型未返回正文，请重试。")
+            return content
         else:
             raise Exception(
                 f"Text API 响应格式异常：未找到生成的文本。\n"
-                f"响应数据: {str(result)[:500]}\n"
                 "可能原因：\n"
                 "1. API返回格式与OpenAI标准不一致\n"
                 "2. 请求被拒绝或过滤\n"

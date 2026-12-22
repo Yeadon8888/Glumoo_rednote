@@ -10,10 +10,10 @@ export interface Study {
   selected: string[]
 }
 export interface Pick {id:string; url:string; reason:string; basis?:string; match?:string[]; different_pet?:boolean}
-export interface StudioSettings {tikhub_configured:boolean; models:string[]; fixed_model:boolean; image_provider:string}
+export interface StudioSettings {tikhub_configured:boolean; models:string[]; fixed_model:boolean; text_model?:string|null; image_provider:string}
 export const loadStudio = async () => (await axios.get<StudioSettings>(url+'/settings')).data
 export const saveStudio = async (data: {tikhub_key?:string; models?:string[]}) => (await axios.put<StudioSettings>(url+'/settings',data)).data
-export const discoverModels = async () => (await axios.get<{models:string[]}>(url+'/models')).data.models
+export const discoverModels = async (kind: 'text'|'image' = 'image') => (await axios.get<{models:string[]}>(url+'/models', {params:{kind}})).data.models
 export const searchNotes = async (topic:string) => (await axios.post<Study>(url+'/research',{topic})).data
 export const matchReferences = async (topic: string, style: string, selectedIds: string[], limit: number, excludedIds: string[] = []) =>
   (await axios.post<{items: Pick[]}>(url+'/references', {topic, style, selected_ids: selectedIds, limit, excluded_ids: excludedIds})).data.items

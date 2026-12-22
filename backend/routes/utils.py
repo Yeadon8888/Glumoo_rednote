@@ -25,7 +25,7 @@ def normalize_text_provider_failure(result: dict):
     error_code = normalized.get("error_code")
 
     if error_code in {"insufficient_user_quota", "quota_exceeded"}:
-        normalized["error"] = "TokensFactory 账户余额不足，请充值后重试。"
+        normalized["error"] = "文案服务额度不足，请检查账户余额和密钥限额。"
 
     return normalized, TEXT_PROVIDER_ERROR_STATUSES.get(error_code, 500)
 

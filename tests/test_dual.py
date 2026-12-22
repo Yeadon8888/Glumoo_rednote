@@ -73,7 +73,7 @@ def test_dual_flow(client, tmp_path, monkeypatch):
     assert text.generate_text.call_count == 1 and images.call_count == 6
     for call in images.call_args_list:
         assert call.args[0] == "https://direct-api.cangyuansuanli.cn/v1/images/edits"
-        assert call.kwargs["data"]["model"] == "gpt-image-2-2k"
+        assert call.kwargs["data"]["model"] == "gpt-image-2.6-sunburst-2k"
         assert [f[0] for f in call.kwargs["files"]] == ["image[]", "image[]"]
         assert call.kwargs["data"]["async"] == "true"
         assert call.kwargs["data"]["size"] == "3:4"
