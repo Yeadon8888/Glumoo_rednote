@@ -74,3 +74,21 @@ def test_one_photo_per_page_keeps_explicit_bindings_and_does_not_copy_other_pet(
     assert [p["reference_number"] for p in pages] == [3, 4, 5, 1, 6, 2]
     assert "必须按用户主题" in pages[4]["reference_guidance"]
     assert not any(p["reference_guidance"] for p in pages[:4])
+
+
+@pytest.mark.parametrize("topic", [
+    "窗边给金毛梳毛的十分钟，居家日常，不写功效或喂食剂量。",
+    "brushing a golden retriever at home by the window, avoid feeding scenes",
+])
+def test_negative_instructions_do_not_promote_feeding(topic):
+    picks = top(topic, "glumoo_2")
+    assert len(picks) == 6
+    assert all("喂食" not in cues(p["reason"]) for p in picks)
+    assert all("狗" in p["match"] for p in picks)
+    assert "梳毛" in picks[0]["match"]
+
+
+def test_keep_explicit_subject_across_negative_clauses():
+    from backend.services.reference_ranking import brief_cues
+    _, wanted, excluded = brief_cues("不拍猫，只拍金毛在家喂食，不写喂食剂量")
+    assert "狗" in wanted and "喂食" in wanted and "猫" in excluded

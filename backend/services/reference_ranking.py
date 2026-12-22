@@ -98,8 +98,25 @@ def terms(text):
     return set(re.findall("[a-z]{3,}", text)) | set(re.findall(r"(?=([一-鿿]{2}))", text))
 
 
+# Separate negative instructions from the visual brief before scoring photos.
+NEGATIVE = re.compile(
+    r"(?:不要|避免|不写|不提|不拍|不展示|不出现|不包含|不需要|不使用|去掉|排除|"
+    r"\b(?:no|without|avoid|exclude|do not show)\b)"
+    r"[^，。！？；,.!?;\n]*?(?=但|只拍|改为|\bbut\b|[，。！？；,.!?;\n]|$)",
+    re.I,
+)
+
+
+@lru_cache(maxsize=512)
+def brief_cues(topic):
+    positive = NEGATIVE.sub(" ", topic)
+    wanted = cues(positive)
+    # An explicit main subject wins over a copy constraint about that subject.
+    return positive, wanted, cues(topic) - wanted
+
+
 def score_photo(topic, number, entry):
-    subject = cues(topic)
+    positive, subject, excluded = brief_cues(topic)
     brief = STYLE_CUES.get(number, ())
     reason = entry["reason"]
     photo = cues(reason)
@@ -123,13 +140,15 @@ def score_photo(topic, number, entry):
     if ("俯拍" in brief and "低机位" in photo) or ("低机位" in brief and "俯拍" in photo):
         score -= 30
     score += 12 * len(shared - PETS - PACKS) + 4 * len(shared & PACKS)
-    score += 2 * min(5, len(terms(topic) & terms(reason)))
+    score += 2 * min(5, len(terms(positive) & terms(reason)))
+    if photo & excluded:
+        score -= 48
     if subject & PACKS and photo & PACKS and not shared & PACKS:
         score -= 6
     labels = sorted(shared & PETS) + sorted(shared - PETS - set(matches)) + matches
-    hints = list(dict.fromkeys(labels))[:4]
+    hints = [tag for tag in dict.fromkeys(labels) if tag not in excluded][:4]
     if not hints:
-        hints = sorted(photo - PETS - PACKS)[:2]
+        hints = sorted(photo - PETS - PACKS - excluded)[:2]
     if conflict:
         hints = [tag for tag in hints if tag not in PETS]
     return score, photo, hints, conflict
@@ -140,6 +159,7 @@ def ranked_keys(files, metadata, topic, number, selected=(), excluded=()):
     blocked = set(selected) | set(excluded)
     groups = {metadata[k]["group"] for k in blocked if k in metadata}
     counts = Counter(tag for k in selected if k in metadata for tag in cues(metadata[k]["reason"]))
+    _, wanted, _ = brief_cues(topic)
     options = {}
     for key in files:
         entry = metadata.get(key)
@@ -147,7 +167,7 @@ def ranked_keys(files, metadata, topic, number, selected=(), excluded=()):
             continue
         score, photo, hints, conflict = score_photo(topic, number, entry)
         tie = hashlib.sha256((topic + str(number) + key).encode()).digest()
-        variety = photo - PETS - PACKS - set(STYLE_CUES.get(number, ())) - cues(topic)
+        variety = photo - PETS - PACKS - set(STYLE_CUES.get(number, ())) - wanted
         options[key] = (score, tie, variety, hints, conflict)
     # A rare angle or setting should still anchor most of a set when the
     # requested animal is underrepresented in that style.
