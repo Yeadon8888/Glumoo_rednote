@@ -16,6 +16,30 @@ export function useGenerationRunner(
   const redirectTimer = ref<number | null>(null)
   let isUnmounted = false
 
+  // Once a job is in flight, recovery must only read history. Never POST it again.
+  function trackRecord(recordId: string) {
+    if (isUnmounted || recordId !== store.recordId) return
+    if (store.stage === 'result') {
+      router.replace('/result')
+    } else if (store.progress.status === 'generating') {
+      redirectTimer.value = window.setTimeout(() => recoverRecord(recordId), 5000)
+    }
+  }
+
+  async function recoverRecord(recordId: string, retries = 3) {
+    if (isUnmounted || recordId !== store.recordId) return
+    const restored = await restoreFromHistory()
+    if (isUnmounted || recordId !== store.recordId) return
+    if (restored) {
+      trackRecord(recordId)
+    } else if (retries > 0) {
+      redirectTimer.value = window.setTimeout(() => recoverRecord(recordId, retries - 1), 5000)
+    } else {
+      store.progress.status = 'error'
+      setError(normalizeApiError('无法读取进度，请稍后从历史记录查看原任务。', '进度连接中断'))
+    }
+  }
+
   async function startGenerationFlow() {
     if (store.outline.pages.length === 0) {
       router.push('/')
@@ -24,11 +48,7 @@ export function useGenerationRunner(
 
     const recordId = store.recordId
     if (await restoreFromHistory()) {
-      if (isUnmounted) return
-      if (store.platform === 'dual' && store.progress.status === 'generating') {
-        redirectTimer.value = window.setTimeout(startGenerationFlow, 5000)
-      }
-      if (store.platform === 'dual' && store.stage === 'result') router.replace('/result')
+      if (store.platform === 'dual' && recordId) trackRecord(recordId)
       return
     }
 
@@ -84,6 +104,10 @@ export function useGenerationRunner(
       (err) => {
         if (!active()) return
         console.error('Stream Error:', err)
+        if (store.platform === 'dual' && recordId && (err instanceof Error || store.progress.current > 0)) {
+          void recoverRecord(recordId)
+          return
+        }
         store.progress.status = 'error'
         store.images = store.images.filter(img => img.status === 'done')
         setError(normalizeApiError(err, '生成失败'))

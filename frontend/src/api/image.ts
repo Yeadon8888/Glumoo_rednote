@@ -94,6 +94,7 @@ export async function generateImagesPost(
   styleId: ContentStyleId = 'general',
   productImages?: File[]
 ) {
+  let finished = false
   try {
     const userImagesBase64 = userImages && userImages.length > 0
       ? await Promise.all(userImages.map(readFileAsDataUrl))
@@ -128,14 +129,17 @@ export async function generateImagesPost(
     }
 
     await readSseResponse(response, {
-      interrupted: () => onStreamError(new Error('图片任务中断，请从历史记录查看已完成页面。')),
       progress: onProgress,
       complete: onComplete,
       error: onError,
-      finish: onFinish
+      finish: event => {
+        onFinish(event)
+        finished = true
+      }
     })
+    if (!finished) throw new Error('进度连接中断，请从历史记录查看已完成页面。')
   } catch (error) {
-    onStreamError(error)
+    if (!finished) onStreamError(error)
   }
 }
 
