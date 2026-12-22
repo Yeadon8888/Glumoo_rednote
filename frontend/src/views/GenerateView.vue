@@ -4,14 +4,17 @@
       <div>
         <h1 class="page-title">生成结果</h1>
         <p class="page-subtitle">
-          <span v-if="error">生成已暂停</span>
+          <span v-if="loadingTask">正在读取任务进度…</span>
+          <span v-else-if="error">生成已暂停</span>
           <span v-else-if="isGenerating && store.platform === 'dual'">{{ store.progress.current === 0 ? '正在准备中英文稿与第一张底图…' : '双语排版已完成 ' + store.progress.current + ' / 7 页' }}</span>
           <span v-else-if="isGenerating">正在生成第 {{ store.progress.current + 1 }} / {{ store.progress.total }} 页</span>
           <span v-else-if="hasFailedImages">{{ failedCount }} 张图片生成失败，可点击重试</span>
-          <span v-else>全部 {{ store.progress.total }} 张图片生成完成</span>
+          <span v-else-if="store.progress.status === 'error'">生成已暂停</span>
+          <span v-else-if="store.progress.status === 'done' && store.progress.total > 0">全部 {{ store.progress.total }} 张图片生成完成</span>
+          <span v-else>等待生成</span>
         </p>
       </div>
-      <div style="display: flex; gap: 10px;">
+      <div v-if="!loadingTask" style="display: flex; gap: 10px;">
         <button
           v-if="hasFailedImages && !isGenerating"
           class="btn btn-primary"
@@ -28,7 +31,7 @@
       </div>
     </div>
 
-    <div class="card">
+    <div v-if="!loadingTask" class="card">
       <div style="margin-bottom: 20px; display: flex; justify-content: space-between; align-items: center;">
         <span style="font-weight: 600;">生成进度</span>
         <span style="color: var(--primary); font-weight: 600;">{{ Math.round(progressPercent) }}%</span>
@@ -115,6 +118,7 @@ import type { AppError } from '../utils/errors'
 const router = useRouter()
 const store = useGeneratorStore()
 
+const loadingTask = ref(true)
 const error = ref<AppError | null>(null)
 
 const isGenerating = computed(() => store.progress.status === 'generating')
@@ -154,7 +158,13 @@ const {
   startGenerationFlow
 } = useGenerationRunner(hasFailedImages, setError)
 
-onMounted(startGenerationFlow)
+onMounted(async () => {
+  try {
+    await startGenerationFlow()
+  } finally {
+    loadingTask.value = false
+  }
+})
 onUnmounted(cleanupGenerationRunner)
 </script>
 
