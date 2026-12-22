@@ -27,6 +27,36 @@ from backend.utils.image_compressor import compress_image
 logger = logging.getLogger(__name__)
 
 
+def _body_steps(pages, render, workers):
+    """Yield (position, None) at start and (position, result) at completion.
+
+    The caller processes the proof before we can schedule any other paid work.
+    Later pages are independent. Only the caller updates the ordered result list.
+    """
+    yield 0, None
+    proof = render(pages[0])
+    yield 0, proof
+    if not proof[1]:
+        return
+    if workers == 1:
+        for position in range(1, len(pages)):
+            yield position, None
+            yield position, render(pages[position])
+        return
+
+    with ThreadPoolExecutor(max_workers=workers) as pool:
+        pending = {}
+        position = 1
+        while pending or position < len(pages):
+            while position < len(pages) and len(pending) < workers:
+                yield position, None
+                pending[pool.submit(render, pages[position])] = position
+                position += 1
+            done, _ = wait(pending, return_when=FIRST_COMPLETED)
+            for future in done:
+                yield pending.pop(future), future.result()
+
+
 class ImageService:
     """图片生成服务类"""
 
@@ -594,14 +624,8 @@ class ImageService:
                 }}
                 return
 
-            proof_image_data = None
-            for position, page in enumerate(body_pages):
-                yield {"event": "progress", "data": {
-                    "index": page["index"], "status": "generating",
-                    "message": "正在生成最高风险证明图..." if position == 0 else "正在生成正文...",
-                    "current": position + 1, "total": total, "phase": "content",
-                }}
-                index, success, filename, error = self._generate_single_image(
+            def render_body(page):
+                return self._generate_single_image(
                     page, task_id, reference_image=None, full_outline=full_outline,
                     user_images=compressed_user_images, user_topic=user_topic,
                     record_id=record_id, total_count=total,
@@ -609,6 +633,19 @@ class ImageService:
                     product_images=compressed_product_images,
                     product_names=product_names,
                 )
+
+            proof_image_data = None
+            workers = min(2, self.worker_count) if platform == "dual" else 1
+            for position, result in _body_steps(body_pages, render_body, workers):
+                page = body_pages[position]
+                if result is None:
+                    yield {"event": "progress", "data": {
+                        "index": page["index"], "status": "generating",
+                        "message": "正在生成第一张底图..." if position == 0 else "正在生成正文...",
+                        "current": position + 1, "total": total, "phase": "content",
+                    }}
+                    continue
+                index, success, filename, error = result
                 if not success:
                     failed_pages.append(page)
                     self._task_states[task_id]["failed"][index] = error

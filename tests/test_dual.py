@@ -152,3 +152,43 @@ def test_job_survives_disconnected_reader(tmp_path):
     with FileLock(lock.lock_file, timeout=2):
         pass
     assert not dual.job_running(tmp_path, str(record))
+
+
+def test_body_steps_wait_for_proof_and_preserve_indices():
+    from threading import Event
+
+    release = Event()
+    started = Event()
+    calls = []
+
+    def render(index):
+        calls.append(index)
+        if index == 1:
+            started.set()
+            assert release.wait(5)
+        elif index == 2:
+            assert started.wait(5)
+        return index, True, f"{index}.png", None
+
+    steps = image._body_steps(range(6), render, 2)
+    assert next(steps) == (0, None)
+    assert next(steps)[1][0] == 0
+    assert calls == [0]
+    assert next(steps) == (1, None)
+    assert next(steps) == (2, None)
+    assert next(steps) == (2, (2, True, "2.png", None))
+    assert sorted(calls) == [0, 1, 2]
+    release.set()
+    assert sorted((i, r[2]) for i, r in steps if r) == [(i, f"{i}.png") for i in (1, 3, 4, 5)]
+    assert sorted(calls) == list(range(6))
+
+
+def test_body_steps_never_fan_out_on_failed_proof():
+    render = Mock(return_value=(0, False, None, "unavailable"))
+    assert list(image._body_steps(range(6), render, 2)) == [(0, None), (0, render.return_value)]
+    render.assert_called_once_with(0)
+
+
+def test_body_steps_respect_sequential_provider():
+    steps = image._body_steps(range(3), lambda i: (i, True, str(i), None), 1)
+    assert [(i, bool(r)) for i, r in steps] == [(i, done) for i in range(3) for done in (False, True)]
